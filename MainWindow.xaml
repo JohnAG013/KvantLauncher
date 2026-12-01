@@ -757,12 +757,18 @@
         <!-- Main Bar (Bottom Bar) -->
         <Border x:Name="MainBar" VerticalAlignment="Bottom" Height="110" Background="{StaticResource KvantBorderBrush}" BorderBrush="{StaticResource KvantBorderLightBrush}" BorderThickness="0,1,0,0" Grid.Row="1">
             <Grid MaxWidth="1100" Margin="25,0">
+                <!-- Колонки гарантируют отсутствие перекрытий на ЛЮБОМ размере окна:
+                     Auto — фиксированные блоки, * — сжимающиеся (никнейм и список версий). -->
                 <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <!-- Left Controls -->
+                <!-- Left Controls (иконки + разделитель) -->
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                     <!-- Left Buttons (Folder, Settings) -->
                     <!-- Выпадающее меню папок -->
@@ -830,11 +836,10 @@
 
                     
                     <Separator Width="1" Height="40" Background="{StaticResource KvantBorderLightBrush}" Margin="20,0"/>
+                </StackPanel>
 
-                    <!-- User Input & Skin -->
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,30,0">
-                        <!-- Skin Preview -->
-                        <Grid Margin="0,0,15,0">
+                <!-- Skin Preview -->
+                <Grid Grid.Column="1" VerticalAlignment="Center" Margin="0,0,15,0">
                             <Button x:Name="BtnSkin"
                                     Style="{StaticResource SkinButtonStyle}"
                                     Tag="{Binding ElementName=ImgSkinHead, Path=Source}"
@@ -863,22 +868,23 @@
                             </Button>
                         </Grid>
                         
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="{loc:Loc Main_Nickname}" Foreground="{StaticResource KvantMutedTextBrush}" FontSize="10" FontWeight="Bold" Margin="0,0,0,3"/>
-                            <TextBox x:Name="TxtNickname" Text="Player" Width="180" Height="35" VerticalContentAlignment="Center"/>
-                        </StackPanel>
-                        
-                        <StackPanel VerticalAlignment="Center" Margin="10,0,0,0">
-                            <TextBlock Text="{loc:Loc Main_Account}" Foreground="{StaticResource KvantMutedTextBrush}" FontSize="10" FontWeight="Bold" Margin="0,0,0,3"/>
-                            <Button x:Name="BtnLogin" Content="{loc:Loc Main_Login}" Width="80" Height="30" FontSize="11" Click="BtnLogin_Click" Style="{StaticResource SecondaryButtonStyle}"/>
-                        </StackPanel>
-                    </StackPanel>
+                <!-- Nickname (сжимается вместе с колонкой) -->
+                <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="10,0,10,0">
+                    <TextBlock Text="{loc:Loc Main_Nickname}" Foreground="{StaticResource KvantMutedTextBrush}" FontSize="10" FontWeight="Bold" Margin="0,0,0,3"/>
+                    <TextBox x:Name="TxtNickname" Text="Player" MinWidth="120" Height="35" VerticalContentAlignment="Center"/>
+                </StackPanel>
 
-                    <!-- Version Select -->
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="{loc:Loc Main_Version}" Foreground="{StaticResource KvantMutedTextBrush}" FontSize="10" FontWeight="Bold" Margin="0,0,0,3"/>
-                        <ComboBox x:Name="ComboVersions" Width="220" Height="35" VerticalContentAlignment="Center"
-                                  MaxDropDownHeight="280">
+                <!-- Account -->
+                <StackPanel Grid.Column="3" VerticalAlignment="Center" Margin="10,0,10,0">
+                    <TextBlock Text="{loc:Loc Main_Account}" Foreground="{StaticResource KvantMutedTextBrush}" FontSize="10" FontWeight="Bold" Margin="0,0,0,3"/>
+                    <Button x:Name="BtnLogin" Content="{loc:Loc Main_Login}" Width="80" Height="30" FontSize="11" Click="BtnLogin_Click" Style="{StaticResource SecondaryButtonStyle}"/>
+                </StackPanel>
+
+                <!-- Version Select (сжимается вместе с колонкой) -->
+                <StackPanel Grid.Column="4" VerticalAlignment="Center" Margin="10,0,0,0">
+                    <TextBlock Text="{loc:Loc Main_Version}" Foreground="{StaticResource KvantMutedTextBrush}" FontSize="10" FontWeight="Bold" Margin="0,0,0,3"/>
+                    <ComboBox x:Name="ComboVersions" MinWidth="150" Height="35" VerticalContentAlignment="Center"
+                              MaxDropDownHeight="280">
                             <ComboBox.Resources>
                                 <Style TargetType="ComboBoxItem">
                                     <Setter Property="Padding" Value="8,5"/>
@@ -928,17 +934,16 @@
                         </ComboBox>
 
                         <!-- C9: проверка целостности / восстановление файлов версии -->
-                        <Button x:Name="BtnVerifyFiles" Content="{loc:Loc Main_VerifyFiles}" Width="220" Height="26"
+                        <Button x:Name="BtnVerifyFiles" Content="{loc:Loc Main_VerifyFiles}" MinWidth="150" Height="26"
                                 FontSize="10" Margin="0,6,0,0" Click="BtnVerifyFiles_Click"
                                 Style="{StaticResource SecondaryButtonStyle}">
                             <Button.ToolTip>{loc:Loc Main_VerifyFilesTooltip}</Button.ToolTip>
                         </Button>
-                    </StackPanel>
                 </StackPanel>
 
                 <!-- Big Central Play Button -->
                 <Button x:Name="BtnPlay" 
-                        Grid.Column="1"
+                        Grid.Column="5"
                         Content="{loc:Loc Main_Play}" 
                         Click="BtnPlay_Click" 
                         HorizontalAlignment="Right" 

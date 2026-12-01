@@ -518,11 +518,11 @@ public partial class MainWindow : Window
     {
         try
         {
-            var config = new LauncherConfig
+            var snapshot = new Services.SettingsSnapshot
             {
                 Nickname = TxtNickname.Text,
                 SelectedVersion = ComboVersions.SelectedItem?.ToString() ?? "",
-                RAM = (int)SliderRAM.Value,
+                Ram = (int)SliderRAM.Value,
                 LauncherBehavior = ComboLauncherBehavior.SelectedIndex,
                 ShowSnapshots = CheckShowSnapshots.IsChecked ?? false,
                 ShowModded = CheckShowModded.IsChecked ?? true,
@@ -531,24 +531,15 @@ public partial class MainWindow : Window
                 SkinPath = _currentSkinPath,
                 ConflictStats = _conflictStats,
                 AuthType = _currentAuthType,
-                // Секреты пишем ТОЛЬКО для актуального способа входа: раньше сюда
-                // без разбора попадал токен текущей сессии (Microsoft-токен уезжал в ElyByToken).
-                ElyByToken = _currentAuthType == "ElyBy" ? _session?.AccessToken : null,
-                ElyByUsername = _currentAuthType == "ElyBy" ? _session?.Username : null,
-                ElyByUuid = _currentAuthType == "ElyBy" ? _session?.UUID : null,
-                ElyByClientToken = _currentAuthType == "ElyBy" ? _elyClientToken : null,
-                // A1: сессия Microsoft наконец-то реально сохраняется (поле было объявлено,
-                // но не заполнялось — после рестарта аккаунт «терялся»)
-                MicrosoftSessionJson = _currentAuthType == "Microsoft" && _session != null
-                    ? JsonConvert.SerializeObject(_session)
-                    : null,
+                Session = _session,
+                ElyClientToken = _elyClientToken,
                 EulaAccepted = _eulaAccepted,
                 Language = Services.Localization.CurrentLanguage
             };
 
             // Абсолютный путь + DPAPI для токенов (см. Services/ConfigStore).
             // При ошибке пользователь видит её в статус-баре — раньше catch молча глотал всё.
-            if (!Services.ConfigStore.Save(config, out string? error))
+            if (!Services.SettingsService.Save(snapshot, out string? error))
             {
                 if (TxtStatus != null)
                     TxtStatus.Text = Services.Localization.Format("Status_SettingsNotSavedLog", error == null ? "" : ": " + error, Services.LauncherLog.LogFilePath);
@@ -733,88 +724,38 @@ public partial class MainWindow : Window
         {
             var currentSelected = ComboVersions.SelectedItem?.ToString();
             ComboVersions.Items.Clear();
-            
-            bool showSnapshots = CheckShowSnapshots.IsChecked ?? false;
-            bool showModded = CheckShowModded.IsChecked ?? true;
-            bool showOld = CheckShowOld.IsChecked ?? false;
-            
-            // Собираем все версии в упорядоченный список
-            var orderedItems = new List<string>();
-            var alreadyModded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+            var filters = new Services.VersionListFilters(
+                CheckShowSnapshots.IsChecked ?? false,
+                CheckShowModded.IsChecked ?? true,
+                CheckShowOld.IsChecked ?? false);
+            var availability = new Services.ModdedAvailability(
+                _availableFabricVersions, _availableNeoForgeVersions,
+                _availableQuiltVersions, _availableOptiFineVersions);
+
+            // CmlLib отдаёт либо саму версию, либо DictionaryEntry с ней внутри
+            var entries = new List<Services.VersionEntry>();
             foreach (object item in versions)
             {
                 dynamic? v = item;
                 if (item is System.Collections.DictionaryEntry entry) v = entry.Value;
                 if (v == null) continue;
 
-                    string? name = v.Name;
-                    string type = v.Type.ToString();
-                    if (string.IsNullOrEmpty(name)) continue;
+                string? name = v.Name;
+                string type = v.Type.ToString();
+                if (string.IsNullOrEmpty(name)) continue;
 
-                // Фильтрация по типу
-                    if (type.Equals("snapshot", StringComparison.OrdinalIgnoreCase) && !showSnapshots) continue;
-                    if ((type.Equals("oldalpha", StringComparison.OrdinalIgnoreCase) || 
-                         type.Equals("oldbeta", StringComparison.OrdinalIgnoreCase)) && !showOld) continue;
-                    
-                    bool isModded = name.Contains("forge", StringComparison.OrdinalIgnoreCase) || 
-                                   name.Contains("fabric", StringComparison.OrdinalIgnoreCase) || 
-                                   name.Contains("quilt", StringComparison.OrdinalIgnoreCase) || 
-                                   name.Contains("neoforge", StringComparison.OrdinalIgnoreCase) || 
-                                   name.Contains("optifine", StringComparison.OrdinalIgnoreCase);
-
-                    if (isModded && !showModded) continue;
-
-                    // Добавляем префикс для красоты (C3: без эмодзи — текст единообразен)
-                    string displayName = name;
-                if (name.Contains("neoforge", StringComparison.OrdinalIgnoreCase))     displayName = "NeoForge " + name;
-                else if (name.Contains("forge", StringComparison.OrdinalIgnoreCase))   displayName = "Forge " + name;
-                    else if (name.Contains("fabric", StringComparison.OrdinalIgnoreCase)) displayName = "Fabric " + name;
-                    else if (name.Contains("quilt", StringComparison.OrdinalIgnoreCase)) displayName = "Quilt " + name;
-                    else if (name.Contains("optifine", StringComparison.OrdinalIgnoreCase)) displayName = "OptiFine " + name;
-
-                if (isModded) alreadyModded.Add(name);
-
-                orderedItems.Add(displayName);
-
-                // Если это чистый Release — сразу вставляем Forge, NeoForge и Fabric под ним
-                if (showModded && type.Equals("release", StringComparison.OrdinalIgnoreCase) && !isModded)
-                {
-                    string forgeName    = "Forge " + name;
-                    string neoForgeName = "NeoForge " + name;
-                    string fabricName   = "Fabric " + name;
-                    string quiltName    = "Quilt " + name;
-                    string optiFine     = "OptiFine " + name;
-
-                    if (!alreadyModded.Contains("forge " + name))
-                        orderedItems.Add(forgeName);
-
-                    // NeoForge: только если реально существует
-                    if (IsNeoForgeVersion(name) && !alreadyModded.Contains("neoforge " + name))
-                        orderedItems.Add(neoForgeName);
-
-                    if (IsFabricVersion(name) && !alreadyModded.Contains("fabric " + name))
-                        orderedItems.Add(fabricName);
-
-                    // Quilt: только если эта версия в официальном списке Quilt Meta
-                    if (IsQuiltVersion(name) && !alreadyModded.Contains("quilt " + name))
-                        orderedItems.Add(quiltName);
-
-                    // OptiFine: только если реально существует
-                    if (IsOptiFineVersion(name))
-                        orderedItems.Add(optiFine);
-                }
+                entries.Add(new Services.VersionEntry(name, type));
             }
+
+            var orderedItems = Services.VersionListBuilder.Build(entries, filters, availability);
 
             bool any = false;
             foreach (var displayName in orderedItems)
             {
-                    if (!ComboVersions.Items.Contains(displayName))
-                    {
-                        ComboVersions.Items.Add(displayName);
-                        any = true;
-                    }
-                }
+                ComboVersions.Items.Add(displayName);
+                any = true;
+            }
 
             if (any)
             {
@@ -1036,8 +977,8 @@ public partial class MainWindow : Window
                         string modA = conflict.Value.ModA;
                         string modB = conflict.Value.ModB;
 
-                        string culprit = SelectWorseMod(modA, modB);
-                        RecordConflict(culprit);
+                        string culprit = Services.ModConflictResolver.SelectWorseMod(modA, modB, _conflictStats);
+                        Services.ModConflictResolver.RecordConflict(_conflictStats, culprit);
                         
                         string disabledFile = TryAutoFixConflict(culprit);
                         if (!string.IsNullOrEmpty(disabledFile))
@@ -1116,104 +1057,23 @@ public partial class MainWindow : Window
         return issues.Distinct().ToList();
     }
 
-    private readonly HashSet<string> _immobileMods = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-    {
-        "fabric-api", "forge", "neoforge", "fabric-loader",
-        "sodium", "lithium", "indium", "architectury",
-        "cloth-config", "kotlin", "minecraft"
-    };
-
-    private string SelectWorseMod(string modA, string modB)
-    {
-        // Если один из модов — из списка недвижимых (ядро), никогда не переименовываем его
-        if (_immobileMods.Contains(modA) && !_immobileMods.Contains(modB))
-            return modB;
-        if (_immobileMods.Contains(modB) && !_immobileMods.Contains(modA))
-            return modA;
-
-        _conflictStats.TryGetValue(modA, out int countA);
-        _conflictStats.TryGetValue(modB, out int countB);
-
-        // Отключаем того, у кого больше записей в логе конфликтов
-        if (countA != countB) return countA > countB ? modA : modB;
-
-        // F: при равных счётчиках раньше всегда брался modA — выбор зависел от порядка
-        // слов в строке лога. Теперь детерминированно и симметрично: побеждает ID,
-        // больший по ordinal (при перестановке аргументов ответ тот же).
-        return string.CompareOrdinal(modA, modB) >= 0 ? modA : modB;
-    }
-
-    private void RecordConflict(string modId)
-    {
-        if (_conflictStats.ContainsKey(modId))
-            _conflictStats[modId]++;
-        else
-            _conflictStats[modId] = 1;
-    }
-
     private string TryAutoFixConflict(string modId)
     {
-        // Не переименовываем ядра и важные моды
-        foreach (var immobile in _immobileMods)
+        // Не переименовываем ядра и важные моды (локализованное предупреждение — наш UI)
+        if (Services.ModConflictResolver.IsImmovable(modId))
         {
-            if (modId.Equals(immobile, StringComparison.OrdinalIgnoreCase))
-            {
-                MessageBox.Show(Services.Localization.Format("Msg_CoreModProtected", modId),
-                    Services.Localization.Get("Msg_CoreModTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
-                return "";
-            }
+            MessageBox.Show(Services.Localization.Format("Msg_CoreModProtected", modId),
+                Services.Localization.Get("Msg_CoreModTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return "";
         }
 
         try
         {
             string modsPath = System.IO.Path.Combine(_path.BasePath, "mods");
-            if (!Directory.Exists(modsPath)) return "";
-
-            var files = Directory.GetFiles(modsPath, "*.jar");
-            string? targetFile = FindModJarById(files, modId);
-
-            if (targetFile != null)
-            {
-                string disabledPath = targetFile + ".disabled";
-                if (System.IO.File.Exists(disabledPath)) System.IO.File.Delete(disabledPath);
-                System.IO.File.Move(targetFile, disabledPath);
-                return System.IO.Path.GetFileName(targetFile);
-            }
+            return Services.ModConflictResolver.TryDisableModJar(modsPath, modId) ?? "";
         }
         catch { LogError("Необработанное исключение в блоке try"); }
         return "";
-    }
-
-    /// <summary>
-    /// F: точное сопоставление ID мода с именем файла. Раньше было по подстроке
-    /// («sodium» совпадал с «sodium-extra.jar») — можно было отключить не тот мод.
-    /// Приоритет: 1) «id.jar»; 2) «id-&lt;версия&gt;.jar»/«id_&lt;версия&gt;.jar» — после
-    /// разделителя цифра («sodium-0.5.3.jar», но НЕ «sodium-extra.jar»);
-    /// 3) единственный файл с префиксом «id-»/«id_» («owo-lib-…» при id «owo»).
-    /// Несколько кандидатов без явной версии — не трогаем: честнее сообщить
-    /// пользователю, чем отключить случайный jar.
-    /// </summary>
-    private static string? FindModJarById(IEnumerable<string> files, string modId)
-    {
-        var stems = files.Select(f => (File: f, Stem: System.IO.Path.GetFileNameWithoutExtension(f))).ToList();
-
-        // 1) Точное имя файла = ID мода
-        var exact = stems.FirstOrDefault(s => s.Stem.Equals(modId, StringComparison.OrdinalIgnoreCase));
-        if (exact.File != null) return exact.File;
-
-        // 2) Префикс «id-»/«id_»: сначала версионные (цифра после разделителя),
-        //    затем единственный кандидат без версии в имени
-        var prefixed = stems.Where(s =>
-            s.Stem.Length > modId.Length + 1 &&
-            s.Stem.StartsWith(modId, StringComparison.OrdinalIgnoreCase) &&
-            (s.Stem[modId.Length] == '-' || s.Stem[modId.Length] == '_')).ToList();
-
-        var versioned = prefixed.Where(s => char.IsDigit(s.Stem[modId.Length + 1])).ToList();
-        if (versioned.Count > 0) return versioned[0].File;
-
-        if (prefixed.Count == 1) return prefixed[0].File;
-
-        return null;
     }
 
     private void BtnGallery_Click(object sender, RoutedEventArgs e)
@@ -3400,32 +3260,6 @@ public partial class MainWindow : Window
             TxtStatus.Text = Services.Localization.Get("Status_UpdateCheckError");
         }
     }
-    private bool IsFabricVersion(string version)
-    {
-        // Честная проверка через список доступных версий
-        return _availableFabricVersions.Contains(version);
-    }
-
-    // NeoForge: официально поддерживает 1.20.2+, а для 1.20.1 — форк под именем «forge»
-    private bool IsNeoForgeVersion(string version)
-    {
-        // Честная проверка: есть ли эта версия в списке доступных на Maven
-        return _availableNeoForgeVersions.Contains(version);
-    }
-
-    // Quilt: официальный список поддерживаемых версий игры — Quilt Meta
-    private bool IsQuiltVersion(string version)
-    {
-        return _availableQuiltVersions.Contains(version);
-    }
-
-    // OptiFine: поддерживает 1.8 - 1.21
-    private bool IsOptiFineVersion(string version)
-    {
-        // Честная проверка: есть ли эта версия на BMCLAPI
-        return _availableOptiFineVersions.Contains(version);
-    }
-
     private async Task FetchModListsAsync()
     {
         TxtStatus.Text = Services.Localization.Get("Status_ModApiConnecting");
