@@ -13,6 +13,7 @@ using CmlLib.Core;
 using CmlLib.Core.Auth;
 using CmlLib.Core.Version;
 using CmlLib.Core.Installer.Forge;
+using CmlLib.Core.Installers;
 using CmlLib.Core.ProcessBuilder;
 using Application = System.Windows.Application;
 using MessageBox = System.Windows.MessageBox;
@@ -49,19 +50,65 @@ public partial class MainWindow : Window
     private bool _isSettingsLoading = false;
     private MSession? _session;
     private string _currentAuthType = "Offline";
+    /// <summary>clientToken сессии Ely.by (A1/N3): без него валидацию токена при старте не выполняем.</summary>
+    private string? _elyClientToken;
+    // C8: EULA принято? Пока false — экран EULA открыт и «ЗАПУСТИТЬ» заблокирована.
+    private bool _eulaAccepted = false;
     private HashSet<string> _availableOptiFineVersions = new();
     private HashSet<string> _availableNeoForgeVersions = new();
     private HashSet<string> _availableFabricVersions = new();
+    private HashSet<string> _availableQuiltVersions = new();
 
 
     // --- Параметры для обновлений и хостинга ---
-    private const string CurrentVersion = "1.2.0 Alpha"; // Текущая версия
+    // C2: ЕДИНСТВЕННЫЙ источник версии. XAML читает её через x:Static,
+    // CI (release.yml) — при publish, сборке установщика и манифесте обновления.
+    public const string CurrentVersion = "1.2.0 Alpha";
     // Ссылка на файл с информацией об обновлениях
     private const string UpdateInfoUrl = "https://raw.githubusercontent.com/JohnAG013/KvantLauncher/main/update_info.json";
+
+    // ===== D8: СВОЙ Azure App Registration для Microsoft-входа =====
+    // Пустая строка = публичный Client ID из библиотеки CmlLib (как раньше).
+    // Как создать свой (рекомендуется для продукта):
+    //  1. Azure Portal → App registrations → New registration.
+    //  2. Supported account types: "Accounts in any organizational directory and
+    //     personal Microsoft accounts" (значение common).
+    //  3. Redirect URI (тип "Mobile and desktop applications"):
+    //     https://login.microsoftonline.com/common/oauth2/nativeclient
+    //  4. Вставить Application (client) ID сюда:
+    private const string MicrosoftClientId = "";
 
     // Метод для логирования ошибок лаунчера (никогда не бросает исключений)
     private void LogError(string message, Exception? ex = null)
         => Services.LauncherLog.Error(message, ex);
+
+    // ===== C10: статус-бар с двумя каналами =====
+    // TxtStatus      — постоянное состояние (прогресс загрузок, ошибки, вход).
+    // TxtStatusFlash — краткие подтверждения («Скопировано!», «Папка создана»):
+    //                  показываются отдельной строкой и исчезают через несколько
+    //                  секунд, поэтому больше не затирают прогресс/ошибки.
+    private System.Windows.Threading.DispatcherTimer? _flashTimer;
+
+    private void ShowFlashStatus(string message, int milliseconds = 4000)
+    {
+        if (TxtStatusFlash == null) return;
+        TxtStatusFlash.Text = message;
+        TxtStatusFlash.Visibility = Visibility.Visible;
+
+        if (_flashTimer == null)
+        {
+            _flashTimer = new System.Windows.Threading.DispatcherTimer();
+            _flashTimer.Tick += (_, _) =>
+            {
+                _flashTimer.Stop();
+                TxtStatusFlash.Text = "";
+                TxtStatusFlash.Visibility = Visibility.Collapsed;
+            };
+        }
+        _flashTimer.Interval = TimeSpan.FromMilliseconds(milliseconds);
+        _flashTimer.Stop();
+        _flashTimer.Start();
+    }
 
     // --- Миграция данных из старой установки в ProgramData ---
     private void MigrateFromProgramData(string newPath)
@@ -94,7 +141,7 @@ public partial class MainWindow : Window
                     File.Move(entry, dest);
                 }
             }
-            Console.WriteLine($"[SYSTEM] Данные перенесены из {oldPath} в {newPath}");
+            Services.LauncherLog.Info($"Данные перенесены из {oldPath} в {newPath}");
         }
         catch (Exception ex)
         {
@@ -160,7 +207,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Title = $"KVANT Launcher v{CurrentVersion}";
-        Console.WriteLine("[SYSTEM] Лаунчер запущен (v1.2.0 Alpha)");
+        Services.LauncherLog.Info($"Лаунчер запущен (v{CurrentVersion})");
         ApplyDarkTitleBar();
         
         // 1. Инициализация пути: папка KVANTLauncher в LOCALAPPDATA
@@ -282,39 +329,35 @@ public partial class MainWindow : Window
 
         // Если активен Ely.by, сразу берем полный скин и вырезаем лицо
         // т.к. их старое API аватарок ( /avatars/nickname ) часто возвращает 404
-        if (_currentAuthType == "ElyBy") 
-        {
-            string url = $"https://skin.ely.by/avatars/face/nickname/{nickname}";
-            TxtStatus.Text = $"Загрузка скина Ely.by: {nickname}...";
-            UpdateSkinByUrl(url, nickname);
-        }
+        // F: URL берётся из того же списка зеркал, что и HandleSkinError —
+        // индекс 0 всегда совпадает с основным источником.
+        var mirrors = GetSkinMirrors(nickname);
+        if (_currentAuthType == "ElyBy")
+            TxtStatus.Text = Services.Localization.Format("Status_SkinLoadingEly", nickname);
         else
-        {
-            string url = $"https://mc-heads.net/avatar/{nickname}/100";
-            TxtStatus.Text = $"Загрузка образа: {nickname}...";
-            UpdateSkinByUrl(url, nickname);
-        }
+            TxtStatus.Text = Services.Localization.Format("Status_SkinLoadingImage", nickname);
+        UpdateSkinByUrl(mirrors[0], nickname, 0);
     }
 
-    private async void UpdateSkinByUrl(string url, string nickname)
+    /// <param name="mirrorIndex">Позиция url в цепочке зеркал (<see cref="GetSkinMirrors"/>):
+    /// 0 — основной источник, дальше — запасные.</param>
+    private async void UpdateSkinByUrl(string url, string nickname, int mirrorIndex = 0)
     {
         try
         {
-            using var client = new System.Net.Http.HttpClient();
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
-            client.Timeout = TimeSpan.FromSeconds(5);
-            
-            var response = await client.GetAsync(url);
+            using var response = await Services.Http.GetAsync(url,
+                userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+                timeout: TimeSpan.FromSeconds(5));
             if (!response.IsSuccessStatusCode)
             {
-                HandleSkinError(url, nickname);
+                HandleSkinError(mirrorIndex, nickname);
                 return;
             }
 
             var bytes = await response.Content.ReadAsByteArrayAsync();
             if (bytes.Length < 300 && !url.Contains("mc-heads"))
             {
-                HandleSkinError(url, nickname);
+                HandleSkinError(mirrorIndex, nickname);
                 return;
             }
 
@@ -339,12 +382,12 @@ public partial class MainWindow : Window
 
                 ImgSkinHead.Source = finalSource;
                 BtnSkin.Tag = finalSource;
-                TxtStatus.Text = "Скин получен";
+                TxtStatus.Text = Services.Localization.Get("Status_SkinLoaded");
             });
         }
         catch 
         {
-            Dispatcher.Invoke(() => HandleSkinError(url, nickname));
+            Dispatcher.Invoke(() => HandleSkinError(mirrorIndex, nickname));
         }
     }
 
@@ -380,14 +423,32 @@ public partial class MainWindow : Window
         catch { return skin; }
     }
 
-    private void HandleSkinError(string currentUrl, string nickname)
+    /// <summary>
+    /// F: официальный порядок зеркал аватара. Раньше следующее зеркало выбиралось
+    /// по подстрокам текущего URL («skin.ely.by», «nickname») — смена формата URL
+    /// молча ломала цепочку, а ветка !Contains("nickname") была мертва: такой URL
+    /// нигде не строится. Теперь порядок задан явно и проверяем.
+    /// </summary>
+    private string[] GetSkinMirrors(string nickname) => _currentAuthType == "ElyBy"
+        ? new[]
+        {
+            $"https://skin.ely.by/avatars/face/nickname/{nickname}",
+            $"https://mc-heads.net/avatar/{nickname}/100"
+        }
+        : new[]
+        {
+            $"https://mc-heads.net/avatar/{nickname}/100"
+        };
+
+    /// <summary>Берёт следующее зеркало после сбоя <paramref name="mirrorIndex"/>
+    /// или дефолтный скин, когда цепочка исчерпана.</summary>
+    private void HandleSkinError(int mirrorIndex, string nickname)
     {
-        // Последовательно перебираем возможные источники
-        if (currentUrl.Contains("skin.ely.by") && !currentUrl.Contains("nickname")) 
-            UpdateSkinByUrl($"https://skin.ely.by/avatars/face/nickname/{nickname}", nickname);
-        else if (currentUrl.Contains("skin.ely.by"))
-            UpdateSkinByUrl($"https://mc-heads.net/avatar/{nickname}/100", nickname);
-        else 
+        var mirrors = GetSkinMirrors(nickname);
+        int next = mirrorIndex + 1;
+        if (next < mirrors.Length)
+            UpdateSkinByUrl(mirrors[next], nickname, next);
+        else
             LoadDefaultSkin();
     }
 
@@ -422,12 +483,23 @@ public partial class MainWindow : Window
         CountDisabledMods(); // Считаем отключенные моды при запуске
         if (_disabledModsCount > 0)
         {
-            TxtStatus.Text = $"⚠️ {_disabledModsCount} мод отключено прошлой попыткой — Показать";
+            TxtStatus.Text = Services.Localization.Format("Status_DisabledMods", _disabledModsCount);
             // Можно добавить балун или меню для восстановления
         }
         SetupRamSlider();
         LoadSettings();
         LblVersion.Text = $"v{CurrentVersion}";
+
+        // C8: первым делом — EULA: пока не принята, запуск игры заблокирован
+        if (!_eulaAccepted)
+        {
+            EulaOverlay.Visibility = Visibility.Visible;
+            BtnPlay.IsEnabled = false;
+            TxtStatus.Text = Services.Localization.Get("Status_AcceptEula");
+        }
+
+        // A1/N3: проверяем восстановленные сессии в фоне — не блокируем загрузку версий
+        _ = ValidateRestoredAuthAsync();
         
         // Запускаем загрузку модов в фоне, чтобы не заставлять пользователя ждать
         _ = FetchModListsAsync(); 
@@ -438,10 +510,11 @@ public partial class MainWindow : Window
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
         SaveSettings(); // Сохраняем при закрытии
+        DisposeTrayIcon(); // Иначе иконка в трее останется «висячей» после выхода
         base.OnClosing(e);
     }
 
-    private void SaveSettings()
+    private bool SaveSettings()
     {
         try
         {
@@ -458,75 +531,150 @@ public partial class MainWindow : Window
                 SkinPath = _currentSkinPath,
                 ConflictStats = _conflictStats,
                 AuthType = _currentAuthType,
-                ElyByToken = _session?.AccessToken,
-                ElyByUsername = _session?.Username,
-                ElyByUuid = _session?.UUID
+                // Секреты пишем ТОЛЬКО для актуального способа входа: раньше сюда
+                // без разбора попадал токен текущей сессии (Microsoft-токен уезжал в ElyByToken).
+                ElyByToken = _currentAuthType == "ElyBy" ? _session?.AccessToken : null,
+                ElyByUsername = _currentAuthType == "ElyBy" ? _session?.Username : null,
+                ElyByUuid = _currentAuthType == "ElyBy" ? _session?.UUID : null,
+                ElyByClientToken = _currentAuthType == "ElyBy" ? _elyClientToken : null,
+                // A1: сессия Microsoft наконец-то реально сохраняется (поле было объявлено,
+                // но не заполнялось — после рестарта аккаунт «терялся»)
+                MicrosoftSessionJson = _currentAuthType == "Microsoft" && _session != null
+                    ? JsonConvert.SerializeObject(_session)
+                    : null,
+                EulaAccepted = _eulaAccepted,
+                Language = Services.Localization.CurrentLanguage
             };
 
-            string json = JsonConvert.SerializeObject(config, Formatting.Indented);
-            File.WriteAllText("launcher_config.json", json);
+            // Абсолютный путь + DPAPI для токенов (см. Services/ConfigStore).
+            // При ошибке пользователь видит её в статус-баре — раньше catch молча глотал всё.
+            if (!Services.ConfigStore.Save(config, out string? error))
+            {
+                if (TxtStatus != null)
+                    TxtStatus.Text = Services.Localization.Format("Status_SettingsNotSavedLog", error == null ? "" : ": " + error, Services.LauncherLog.LogFilePath);
+                return false;
+            }
+            return true;
         }
-        catch { /* Игнорируем ошибки сохранения */ }
+        catch (Exception ex)
+        {
+            LogError("Ошибка сохранения настроек", ex);
+            if (TxtStatus != null) TxtStatus.Text = Services.Localization.Get("Status_SettingsNotSaved");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Смена языка живьём: переключаем культуру (XAML-биндинги обновятся через "Item[]",
+    /// code-behind берёт строки через Get/Format при следующем обращении) и сразу сохраняем.
+    /// </summary>
+    private void ComboLanguage_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isSettingsLoading) return; // присвоение индекса при загрузке — не пользовательское действие
+        if (ComboLanguage.SelectedItem is ComboBoxItem item && item.Tag is string iso2)
+        {
+            Services.Localization.SetLanguage(iso2);
+            RefreshRuntimeLabels(); // подписи из code-behind биндинг не обновит
+            SaveSettings();
+        }
+    }
+
+    /// <summary>
+    /// Перерисовка подписей, которые code-behind выставлял литералом (биндинга у них нет).
+    /// Срабатывает при смене языка; состояния (запуск/проверка/вход) сохраняются.
+    /// </summary>
+    private void RefreshRuntimeLabels()
+    {
+        try
+        {
+            BtnPlay.Content = IsCancelLabel(BtnPlay.Content)
+                ? Services.Localization.Get("Main_Cancel")
+                : Services.Localization.Get("Main_Play");
+
+            BtnVerifyFiles.Content = _verifyCts != null
+                ? Services.Localization.Get("Main_CancelDots")
+                : Services.Localization.Get("Main_VerifyFiles");
+
+            // Пока не вошли — кнопка входа; после входа там ELY.BY/MICROSOFT (бренд, не переводим)
+            if (_session == null && _currentAuthType == "Offline")
+                BtnLogin.Content = Services.Localization.Get("Main_Login");
+        }
+        catch { /* окно могло ещё не построиться */ }
+    }
+
+    // Кнопка «СОХРАНИТЬ ВСЁ»: ранее была привязана к BtnSettings_Click и только
+    // закрывала оверлей, ничего не сохраняя (настройки долетали лишь при закрытии окна).
+    private void BtnSaveSettings_Click(object sender, RoutedEventArgs e)    {
+        if (!SaveSettings()) return;
+
+        SettingsOverlay.Visibility = Visibility.Collapsed;
+        MainBar.Visibility = Visibility.Visible;
+        BackgroundElements.Visibility = Visibility.Visible;
+        TxtStatus.Text = Services.Localization.Get("Status_SettingsSaved");
     }
 
     private void LoadSettings()
     {
         _isSettingsLoading = true; // Блокируем таймер
+        // Язык: ставим до чтения конфига (он уже применён в App.OnStartup);
+        // присвоение под флагом не триггерит смену языка в SelectionChanged
+        ComboLanguage.SelectedIndex = Services.Localization.CurrentLanguage == "ru" ? 0 : 1;
         try
         {
-            if (File.Exists("launcher_config.json"))
+            var config = Services.ConfigStore.Load();
+            if (config != null)
             {
-                string json = File.ReadAllText("launcher_config.json");
-                var config = JsonConvert.DeserializeObject<LauncherConfig>(json);
+                TxtNickname.Text = config.Nickname;
+                SliderRAM.Value = config.RAM;
+                ComboLauncherBehavior.SelectedIndex = config.LauncherBehavior;
+                CheckShowSnapshots.IsChecked = config.ShowSnapshots;
+                CheckShowModded.IsChecked = config.ShowModded;
+                CheckShowOld.IsChecked = config.ShowOld;
+                CheckFastLaunch.IsChecked = config.FastLaunch;
+                _currentSkinPath = config.SkinPath;
+                _conflictStats = config.ConflictStats ?? new Dictionary<string, int>();
+                _currentAuthType = config.AuthType ?? "Offline";
+                _eulaAccepted = config.EulaAccepted;
 
-                if (config != null)
+                if (_currentAuthType == "ElyBy" && !string.IsNullOrEmpty(config.ElyByToken))
                 {
-                    TxtNickname.Text = config.Nickname;
-                    SliderRAM.Value = config.RAM;
-                    ComboLauncherBehavior.SelectedIndex = config.LauncherBehavior;
-                    CheckShowSnapshots.IsChecked = config.ShowSnapshots;
-                    CheckShowModded.IsChecked = config.ShowModded;
-                    CheckShowOld.IsChecked = config.ShowOld;
-                    CheckFastLaunch.IsChecked = config.FastLaunch;
-                    _currentSkinPath = config.SkinPath;
-                    _conflictStats = config.ConflictStats ?? new Dictionary<string, int>();
-                    _currentAuthType = config.AuthType ?? "Offline";
+                    _session = new MSession(config.ElyByUsername, config.ElyByToken, config.ElyByUuid);
+                    _elyClientToken = config.ElyByClientToken;
+                    TxtNickname.Text = _session.Username;
+                    BtnLogin.Content = "ELY.BY";
+                    BtnLogin.Background = new SolidColorBrush(Color.FromRgb(16, 185, 129));
+                    BtnLogin.Foreground = Brushes.White;
+                    BtnLogin.FontWeight = FontWeights.Bold;
+                }
+                else if (_currentAuthType == "Microsoft")
+                {
+                    // A1: восстанавливаем сохранённую сессию Microsoft.
+                    // Раньше читался только AuthType — кнопка красилась в «MICROSOFT»,
+                    // а _session оставался null и игра тихо стартовала в офлайн-режиме.
+                    _session = TryRestoreSession(config.MicrosoftSessionJson);
+                    BtnLogin.Content = "MICROSOFT";
+                    BtnLogin.Background = new SolidColorBrush(Color.FromRgb(16, 185, 129));
+                    BtnLogin.Foreground = Brushes.White;
+                    BtnLogin.FontWeight = FontWeights.Bold;
+                }
 
-                    if (_currentAuthType == "ElyBy" && !string.IsNullOrEmpty(config.ElyByToken))
-                    {
-                        _session = new MSession(config.ElyByUsername, config.ElyByToken, config.ElyByUuid);
-                        TxtNickname.Text = _session.Username;
-                        BtnLogin.Content = "ELY.BY";
-                        BtnLogin.Background = new SolidColorBrush(Color.FromRgb(16, 185, 129));
-                        BtnLogin.Foreground = Brushes.White;
-                        BtnLogin.FontWeight = FontWeights.Bold;
-                    }
-                    else if (_currentAuthType == "Microsoft")
-                    {
-                        BtnLogin.Content = "MICROSOFT";
-                        BtnLogin.Background = new SolidColorBrush(Color.FromRgb(16, 185, 129));
-                        BtnLogin.Foreground = Brushes.White;
-                        BtnLogin.FontWeight = FontWeights.Bold;
-                    }
+                // После восстановления всего — один раз обновляем скин
+                UpdateAvatarByName(TxtNickname.Text ?? "Player");
 
-                    // После восстановления всего — один раз обновляем скин
-                    UpdateAvatarByName(TxtNickname.Text ?? "Player");
-
-                    if (!string.IsNullOrEmpty(config.SelectedVersion))
+                if (!string.IsNullOrEmpty(config.SelectedVersion))
+                {
+                    foreach (var item in ComboVersions.Items)
                     {
-                        foreach (var item in ComboVersions.Items)
+                        if (item.ToString() == config.SelectedVersion)
                         {
-                            if (item.ToString() == config.SelectedVersion)
-                            {
-                                ComboVersions.SelectedItem = item;
-                                break;
-                            }
+                            ComboVersions.SelectedItem = item;
+                            break;
                         }
                     }
                 }
             }
         }
-        catch { LogError("Необработанное исключение в блоке try"); }
+        catch (Exception ex) { LogError("Ошибка чтения настроек", ex); }
         finally
         {
             _isSettingsLoading = false;
@@ -540,9 +688,15 @@ public partial class MainWindow : Window
         {
             // Получаем общий объем ОЗУ в МБ (из байтов)
             int totalRamMb = (int)(memStatus.ullTotalPhys / (1024 * 1024));
-            
+
+            // F: запас на ОС/браузер — 1 ГБ на машинах ≥ 8 ГБ, иначе 0.5 ГБ.
+            // Раньше максимум был вся физическая память целиком: выбор «сколько можно»
+            // уводил систему в своп.
+            int reserveMb = totalRamMb >= 8192 ? 1024 : 512;
+            int usableRamMb = Math.Max(totalRamMb - reserveMb, 512);
+
             // Округляем до ближайшего кратного 512 вниз для слайдера
-            int maxSliderRam = (totalRamMb / 512) * 512;
+            int maxSliderRam = (usableRamMb / 512) * 512;
             
             SliderRAM.Maximum = maxSliderRam;
             
@@ -554,19 +708,22 @@ public partial class MainWindow : Window
 
     private async Task LoadVersions()
     {
-        TxtStatus.Text = "Загрузка списка версий...";
+        // Страховка: _launcher создаётся в конструкторе — до этого вызывать загрузку нельзя
+        // (в реальности срабатывает только при событии из XAML до конца конструктора).
+        if (_launcher is null) return;
+        TxtStatus.Text = Services.Localization.Get("Status_LoadingVersions");
         try
         {
             // Используем Task.Run для выполнения в фоновом потоке
             var allVersions = await Task.Run(async () => await _launcher.GetAllVersionsAsync());
             UpdateVersionList(allVersions);
-            TxtStatus.Text = "Готов к работе";
+            TxtStatus.Text = Services.Localization.Get("Main_StatusReady");
         }
         catch (Exception ex)
         {
             // Mojang заблокирован или нет интернета.
-            Console.WriteLine("[ERROR] Не удалось загрузить список версий: " + ex.Message);
-            TxtStatus.Text = "Ошибка сети: Сервера Mojang недоступны. Проверьте интернет или DNS.";
+            LogError("Не удалось загрузить список версий", ex);
+            TxtStatus.Text = Services.Localization.Format("Status_MojangOffline");
         }
     }
 
@@ -608,12 +765,13 @@ public partial class MainWindow : Window
 
                     if (isModded && !showModded) continue;
 
-                    // Добавляем префикс для красоты
+                    // Добавляем префикс для красоты (C3: без эмодзи — текст единообразен)
                     string displayName = name;
-                if (name.Contains("neoforge", StringComparison.OrdinalIgnoreCase))     displayName = "⚡ NeoForge " + name;
-                else if (name.Contains("forge", StringComparison.OrdinalIgnoreCase))   displayName = "🛠 Forge " + name;
-                    else if (name.Contains("fabric", StringComparison.OrdinalIgnoreCase)) displayName = "🧵 Fabric " + name;
-                    else if (name.Contains("optifine", StringComparison.OrdinalIgnoreCase)) displayName = "✨ OptiFine " + name;
+                if (name.Contains("neoforge", StringComparison.OrdinalIgnoreCase))     displayName = "NeoForge " + name;
+                else if (name.Contains("forge", StringComparison.OrdinalIgnoreCase))   displayName = "Forge " + name;
+                    else if (name.Contains("fabric", StringComparison.OrdinalIgnoreCase)) displayName = "Fabric " + name;
+                    else if (name.Contains("quilt", StringComparison.OrdinalIgnoreCase)) displayName = "Quilt " + name;
+                    else if (name.Contains("optifine", StringComparison.OrdinalIgnoreCase)) displayName = "OptiFine " + name;
 
                 if (isModded) alreadyModded.Add(name);
 
@@ -622,10 +780,11 @@ public partial class MainWindow : Window
                 // Если это чистый Release — сразу вставляем Forge, NeoForge и Fabric под ним
                 if (showModded && type.Equals("release", StringComparison.OrdinalIgnoreCase) && !isModded)
                 {
-                    string forgeName    = "🛠 Forge " + name;
-                    string neoForgeName = "⚡ NeoForge " + name;
-                    string fabricName   = "🧵 Fabric " + name;
-                    string optiFine     = "✨ OptiFine " + name;
+                    string forgeName    = "Forge " + name;
+                    string neoForgeName = "NeoForge " + name;
+                    string fabricName   = "Fabric " + name;
+                    string quiltName    = "Quilt " + name;
+                    string optiFine     = "OptiFine " + name;
 
                     if (!alreadyModded.Contains("forge " + name))
                         orderedItems.Add(forgeName);
@@ -636,6 +795,10 @@ public partial class MainWindow : Window
 
                     if (IsFabricVersion(name) && !alreadyModded.Contains("fabric " + name))
                         orderedItems.Add(fabricName);
+
+                    // Quilt: только если эта версия в официальном списке Quilt Meta
+                    if (IsQuiltVersion(name) && !alreadyModded.Contains("quilt " + name))
+                        orderedItems.Add(quiltName);
 
                     // OptiFine: только если реально существует
                     if (IsOptiFineVersion(name))
@@ -671,16 +834,16 @@ public partial class MainWindow : Window
                 if (ComboVersions.SelectedItem == null)
                     ComboVersions.SelectedIndex = 0;
                     
-                TxtStatus.Text = "Готов к работе";
+                TxtStatus.Text = Services.Localization.Get("Main_StatusReady");
             }
             else
             {
-                TxtStatus.Text = "Список версий пуст";
+                TxtStatus.Text = Services.Localization.Get("Status_EmptyVersionList");
             }
         }
         catch (Exception ex)
         {
-            TxtStatus.Text = "Ошибка отображения: " + ex.Message;
+            TxtStatus.Text = Services.Localization.Format("Status_DisplayError", ex.Message);
         }
     }
 
@@ -695,6 +858,10 @@ public partial class MainWindow : Window
 
     private void VersionFilter_Changed(object sender, RoutedEventArgs e)
     {
+        // Ловушка WPF: у CheckShowModded в XAML IsChecked="True" — Checked поднимается прямо
+        // в InitializeComponent, когда конструктор ещё не создал _launcher (NRE в LoadVersions).
+        // До загрузки окна список всё равно грузит MainWindow_Loaded — этот вызов лишний.
+        if (!IsLoaded) return;
         // Перезагружаем список версий, чтобы применить фильтры
         _ = LoadVersions();
     }
@@ -704,7 +871,7 @@ public partial class MainWindow : Window
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
             Filter = "Skin files (*.png)|*.png",
-            Title = "Выберите ваш скин"
+            Title = Services.Localization.Get("Msg_SkinPickerTitle")
         };
 
         if (dialog.ShowDialog() == true)
@@ -780,9 +947,9 @@ public partial class MainWindow : Window
             string oldText = tb.Text;
             string oldFg = tb.Foreground.ToString();
             tb.Foreground = new SolidColorBrush(Color.FromRgb(16, 185, 129)); // #10b981
-            var tip = new System.Windows.Controls.ToolTip { Content = "Скопировано!", PlacementTarget = tb };
+            var tip = new System.Windows.Controls.ToolTip { Content = Services.Localization.Get("Msg_Copied"), PlacementTarget = tb };
             tip.IsOpen = true;
-            tb.Text = "✓ Скопировано!";
+            tb.Text = Services.Localization.Get("Msg_CopiedMark");
             _ = Task.Run(async () =>
             {
                 await Task.Delay(1500);
@@ -828,27 +995,29 @@ public partial class MainWindow : Window
                 }
 
                 SaveSettings();
-                MessageBox.Show($"Оптимизация завершена!\n\n" +
-                                $"• Выделено памяти: {optimizedRam} MB (из {totalRamMb} MB)\n" +
-                                $"• Включен быстрый запуск\n" +
-                                $"• Включено отображение модов\n\n" +
-                                $"Настройки сохранены.", "KVANT Optimizer", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(Services.Localization.Format("Msg_OptimizeDone", optimizedRam, totalRamMb),
+                                Services.Localization.Get("Msg_OptimizeTitle"), MessageBoxButton.OK, MessageBoxImage.Information);
                 
-                TxtStatus.Text = "Настройки оптимизированы";
+                TxtStatus.Text = Services.Localization.Get("Status_Optimized");
             }
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Ошибка оптимизации: {ex.Message}");
+            MessageBox.Show(Services.Localization.Format("Msg_OptimizeError", ex.Message));
         }
     }
 
     // Метод удален по просьбе пользователя, диагностика теперь только автоматическая
 
 
+    /// <summary>Флаг: за последний анализ лога авто-исправление что-то отключило.
+    /// Нужен, чтобы не парсить локализованные тексты issues (Works only с language-independent данными).</summary>
+    private bool _logAnalysisMadeFixes;
+
     private List<string> GetLogAnalysis()
     {
         List<string> issues = new List<string>();
+        _logAnalysisMadeFixes = false;
         try
         {
             string logPath = System.IO.Path.Combine(_path.BasePath, "logs", "latest.log");
@@ -861,13 +1030,11 @@ public partial class MainWindow : Window
                 while ((line = reader.ReadLine()) != null)
                 {
                     // Конфликты (Mixin / Несовместимость)
-                    var conflictMatch = System.Text.RegularExpressions.Regex.Match(line, @"mixin .* from mod ([^ ]+) conflicts with mod ([^ ]+)|Mod '([^']+)' .* is incompatible with mod '([^']+)'", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-                    if (conflictMatch.Success)
+                    var conflict = Services.LogAnalyzer.MatchConflict(line);
+                    if (conflict != null)
                     {
-                        string modA = conflictMatch.Groups[1].Success ? conflictMatch.Groups[1].Value : conflictMatch.Groups[3].Value;
-                        string modB = conflictMatch.Groups[2].Success ? conflictMatch.Groups[2].Value : conflictMatch.Groups[4].Value;
-                        modA = modA.Trim('\'', '\"');
-                        modB = modB.Trim('\'', '\"');
+                        string modA = conflict.Value.ModA;
+                        string modB = conflict.Value.ModB;
 
                         string culprit = SelectWorseMod(modA, modB);
                         RecordConflict(culprit);
@@ -875,68 +1042,66 @@ public partial class MainWindow : Window
                         string disabledFile = TryAutoFixConflict(culprit);
                         if (!string.IsNullOrEmpty(disabledFile))
                         {
-                            string msg = $"🛠 Мод **{culprit}** вызывал слишком много ошибок и конфликтов, поэтому я его отключил ({disabledFile}.disabled), чтобы игра могла запуститься.";
+                            // Без markdown (** и `): MessageBox показывает текст как есть
+                            string msg = Services.Localization.Format("Issue_ModDisabled", culprit, disabledFile);
                             issues.Add(msg);
                             // Показываем сразу, чтобы игрок видел действие
-                            Dispatcher.Invoke(() => MessageBox.Show(msg.Replace("**", ""), "Авто-исправление", MessageBoxButton.OK, MessageBoxImage.Information));
+                            Dispatcher.Invoke(() => MessageBox.Show(msg, Services.Localization.Get("Msg_AutoFixTitle"), MessageBoxButton.OK, MessageBoxImage.Information));
+                            _logAnalysisMadeFixes = true;
                         }
                         else
                         {
-                            issues.Add($"⚠️ Моды `{modA}` и `{modB}` не могут работать вместе. Попробуйте удалить один из них вручную.");
+                            issues.Add(Services.Localization.Format("Issue_ModConflict", modA, modB));
                         }
                         continue;
                     }
 
                     // Дубликаты
-                    var dupMatch = System.Text.RegularExpressions.Regex.Match(line, @"Duplicate mod ID found: '([^']+)'", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-                    if (dupMatch.Success)
+                    var duplicateId = Services.LogAnalyzer.MatchDuplicate(line);
+                    if (duplicateId != null)
                     {
-                        string modId = dupMatch.Groups[1].Value;
-                        string disabledFile = TryAutoFixConflict(modId);
-                        string msg = $"🚫 Найдена лишняя копия мода **{modId}**. Я её отключил ({disabledFile}.disabled).";
+                        string disabledFile = TryAutoFixConflict(duplicateId);
+                        string msg = Services.Localization.Format("Issue_DuplicateRemoved", duplicateId, disabledFile);
                         issues.Add(msg);
-                        Dispatcher.Invoke(() => MessageBox.Show(msg.Replace("**", ""), "Удаление дубликата", MessageBoxButton.OK, MessageBoxImage.Information));
+                        Dispatcher.Invoke(() => MessageBox.Show(msg, Services.Localization.Get("Msg_DuplicateTitle"), MessageBoxButton.OK, MessageBoxImage.Information));
+                        _logAnalysisMadeFixes = true;
                         continue;
                     }
 
-                    // Ошибки загрузки
-                    if (line.Contains("Failed to create mod instance") || line.Contains("Error during mod identification"))
+                    // Ошибки загрузки (continue — даже если ID не распознан, как и раньше)
+                    var brokenModId = Services.LogAnalyzer.MatchBrokenMod(line);
+                    if (brokenModId != null)
                     {
-                        var modIdMatch = System.Text.RegularExpressions.Regex.Match(line, @"ModID: ([^ ]+)|mod ([^ ]+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-                        if (modIdMatch.Success)
+                        if (brokenModId.Length > 0)
                         {
-                            string mId = modIdMatch.Groups[1].Success ? modIdMatch.Groups[1].Value : modIdMatch.Groups[2].Value;
-                            string disabledFile = TryAutoFixConflict(mId);
-                            issues.Add($"❌ Мод `{mId}` не смог запуститься из-за внутренней ошибки и был отключен.");
+                            string disabledFile = TryAutoFixConflict(brokenModId);
+                            issues.Add(Services.Localization.Format("Issue_BrokenMod", brokenModId));
                         }
                         continue;
                     }
 
                     // Отсутствующие файлы/зависимости
-                    if (line.Contains("requires version") && line.Contains("of fabric,"))
+                    if (Services.LogAnalyzer.RequiresFabricApi(line))
                     {
-                        issues.Add("📦 Для работы модов не хватает важного компонента: **Fabric API**. Скачайте его и положите в папку mods.");
+                        issues.Add(Services.Localization.Get("Issue_FabricApiMissing"));
                         continue;
                     }
 
-                    var depMatches = System.Text.RegularExpressions.Regex.Matches(line, @"requires (?:version )?([^ ]+) or later of ([^, ]+)|requires ([^ ]+) \(([^)]+)\), which is missing!", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-                    foreach (System.Text.RegularExpressions.Match m in depMatches)
+                    foreach (var (depModId, depVer) in Services.LogAnalyzer.MatchMissingDependencies(line))
                     {
-                        string ver = m.Groups[1].Success ? m.Groups[1].Value : m.Groups[4].Value;
-                        string mId = m.Groups[2].Success ? m.Groups[2].Value : m.Groups[3].Value;
-                        issues.Add($"📥 Для запуска игры вам нужно вручную скачать и установить мод **{mId}** (версия {ver} или новее).");
+                        issues.Add(Services.Localization.Format("Issue_ModDependency", depModId, depVer));
                     }
 
                     // Память и Java
-                    if (line.Contains("java.lang.UnsupportedClassVersionError"))
+                    if (Services.LogAnalyzer.IsUnsupportedClassVersion(line))
                     {
-                        issues.Add("☕ У вас установлена слишком старая версия Java. Пожалуйста, обновите её до Java 21.");
+                        issues.Add(Services.Localization.Get("Issue_JavaTooOld"));
                         continue;
                     }
 
-                    if (line.Contains("java.lang.OutOfMemoryError"))
+                    if (Services.LogAnalyzer.IsOutOfMemory(line))
                     {
-                        issues.Add("🧠 Игре не хватает оперативной памяти! Попробуйте выделить больше в настройках лаунчера.");
+                        issues.Add(Services.Localization.Get("Issue_NoRam"));
                         continue;
                     }
                 }
@@ -945,7 +1110,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             LogError("Ошибка при анализе лога", ex);
-            return new List<string> { $"❌ Критическая ошибка при чтении лога: {ex.Message}" };
+            return new List<string> { Services.Localization.Format("Issue_LogReadError", ex.Message) };
         }
         SaveSettings();
         return issues.Distinct().ToList();
@@ -968,9 +1133,14 @@ public partial class MainWindow : Window
 
         _conflictStats.TryGetValue(modA, out int countA);
         _conflictStats.TryGetValue(modB, out int countB);
-        
+
         // Отключаем того, у кого больше записей в логе конфликтов
-        return countA >= countB ? modA : modB;
+        if (countA != countB) return countA > countB ? modA : modB;
+
+        // F: при равных счётчиках раньше всегда брался modA — выбор зависел от порядка
+        // слов в строке лога. Теперь детерминированно и симметрично: побеждает ID,
+        // больший по ordinal (при перестановке аргументов ответ тот же).
+        return string.CompareOrdinal(modA, modB) >= 0 ? modA : modB;
     }
 
     private void RecordConflict(string modId)
@@ -988,8 +1158,8 @@ public partial class MainWindow : Window
         {
             if (modId.Equals(immobile, StringComparison.OrdinalIgnoreCase))
             {
-                MessageBox.Show($"Мод {modId} является ядром лаунчера и не может быть переименован или отключен автоматически.\n\nУберите один из модов вручную.", 
-                    "Защита ядра", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(Services.Localization.Format("Msg_CoreModProtected", modId),
+                    Services.Localization.Get("Msg_CoreModTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return "";
             }
         }
@@ -1000,18 +1170,7 @@ public partial class MainWindow : Window
             if (!Directory.Exists(modsPath)) return "";
 
             var files = Directory.GetFiles(modsPath, "*.jar");
-            string? targetFile = null;
-
-            foreach (var file in files)
-            {
-                string fileName = System.IO.Path.GetFileName(file).ToLower();
-                // Ищем по ID или части имени
-                if (fileName.Contains(modId.ToLower()) || modId.ToLower().Contains(fileName.Replace(".jar", "")))
-                {
-                    targetFile = file;
-                    break;
-                }
-            }
+            string? targetFile = FindModJarById(files, modId);
 
             if (targetFile != null)
             {
@@ -1025,6 +1184,38 @@ public partial class MainWindow : Window
         return "";
     }
 
+    /// <summary>
+    /// F: точное сопоставление ID мода с именем файла. Раньше было по подстроке
+    /// («sodium» совпадал с «sodium-extra.jar») — можно было отключить не тот мод.
+    /// Приоритет: 1) «id.jar»; 2) «id-&lt;версия&gt;.jar»/«id_&lt;версия&gt;.jar» — после
+    /// разделителя цифра («sodium-0.5.3.jar», но НЕ «sodium-extra.jar»);
+    /// 3) единственный файл с префиксом «id-»/«id_» («owo-lib-…» при id «owo»).
+    /// Несколько кандидатов без явной версии — не трогаем: честнее сообщить
+    /// пользователю, чем отключить случайный jar.
+    /// </summary>
+    private static string? FindModJarById(IEnumerable<string> files, string modId)
+    {
+        var stems = files.Select(f => (File: f, Stem: System.IO.Path.GetFileNameWithoutExtension(f))).ToList();
+
+        // 1) Точное имя файла = ID мода
+        var exact = stems.FirstOrDefault(s => s.Stem.Equals(modId, StringComparison.OrdinalIgnoreCase));
+        if (exact.File != null) return exact.File;
+
+        // 2) Префикс «id-»/«id_»: сначала версионные (цифра после разделителя),
+        //    затем единственный кандидат без версии в имени
+        var prefixed = stems.Where(s =>
+            s.Stem.Length > modId.Length + 1 &&
+            s.Stem.StartsWith(modId, StringComparison.OrdinalIgnoreCase) &&
+            (s.Stem[modId.Length] == '-' || s.Stem[modId.Length] == '_')).ToList();
+
+        var versioned = prefixed.Where(s => char.IsDigit(s.Stem[modId.Length + 1])).ToList();
+        if (versioned.Count > 0) return versioned[0].File;
+
+        if (prefixed.Count == 1) return prefixed[0].File;
+
+        return null;
+    }
+
     private void BtnGallery_Click(object sender, RoutedEventArgs e)
     {
         HomeView.Visibility = Visibility.Collapsed;
@@ -1035,7 +1226,8 @@ public partial class MainWindow : Window
     private void BtnServer_Click(object sender, RoutedEventArgs e)
     {
         var serverWin = new ServerWindow(TxtNickname.Text);
-        serverWin.Topmost = true; // Поверх всех окон по умолчанию
+        // C5: поверх окон — по желанию пользователя (галочка Overlay в ServerWindow),
+        // по умолчанию окно ведёт себя как обычное
         serverWin.Show();
     }
 
@@ -1052,86 +1244,100 @@ public partial class MainWindow : Window
         if (!Directory.Exists(screenshotsPath)) return;
 
         var files = Directory.GetFiles(screenshotsPath, "*.png");
-        
-        // Загружаем скриншоты асинхронно для ускорения
-        foreach (var file in files)
+
+        // F: декодируем превью ОДНИМ фоновым заданием (диск + decode не грузят UI),
+        // а элементы создаём на UI-потоке. Раньше было Task.Run(→ Dispatcher.Invoke)
+        // на каждую картинку — бессмысленный round-trip плюс загрузка по одной.
+        var previews = await Task.Run(() =>
         {
-            await Task.Run(() => CreateScreenshotPreview(file));
-        }
+            var result = new List<(string File, System.Windows.Media.Imaging.BitmapImage Bitmap)>();
+            foreach (var file in files)
+            {
+                try
+                {
+                    var bitmap = new System.Windows.Media.Imaging.BitmapImage();
+                    bitmap.BeginInit();
+                    bitmap.UriSource = new Uri(file);
+                    bitmap.DecodePixelWidth = 190; // Загружаем только нужный размер
+                    bitmap.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                    bitmap.EndInit();
+                    bitmap.Freeze(); // immutable — можно передавать на UI-поток
+                    result.Add((file, bitmap));
+                }
+                catch
+                {
+                    // Битый/недоступный PNG просто не попадёт в галерею — не роняем её
+                    Services.LauncherLog.Error($"Не удалось загрузить превью скриншота: {file}", null);
+                }
+            }
+            return result;
+        });
+
+        foreach (var (file, bitmap) in previews)
+            CreateScreenshotPreview(file, bitmap);
     }
 
-    private void CreateScreenshotPreview(string file)
+    /// <summary>Собирает плитку галереи. Вызывается на UI-потоке с уже декодированным bitmap.</summary>
+    private void CreateScreenshotPreview(string file, System.Windows.Media.Imaging.BitmapImage bitmap)
     {
-        Dispatcher.Invoke(() =>
-        {
-            var container = new System.Windows.Controls.Grid { Margin = new Thickness(5), Width = 190, Height = 130 };
+        var container = new System.Windows.Controls.Grid { Margin = new Thickness(5), Width = 190, Height = 130 };
             
-            var btn = new System.Windows.Controls.Button
-            {
-                Style = (Style)FindResource("SecondaryButtonStyle"),
-                ToolTip = System.IO.Path.GetFileName(file)
-            };
+        var btn = new System.Windows.Controls.Button
+        {
+            Style = (Style)FindResource("SecondaryButtonStyle"),
+            ToolTip = System.IO.Path.GetFileName(file)
+        };
 
-            // Оптимизированная загрузка изображения
-            var bitmap = new System.Windows.Media.Imaging.BitmapImage();
-            bitmap.BeginInit();
-            bitmap.UriSource = new Uri(file);
-            bitmap.DecodePixelWidth = 190; // Загружаем только нужный размер
-            bitmap.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
-            bitmap.EndInit();
-            bitmap.Freeze(); // Делаем immutable для многопоточности
+        var img = new System.Windows.Controls.Image
+        {
+            Source = bitmap,
+            Stretch = System.Windows.Media.Stretch.UniformToFill
+        };
+        btn.Content = img;
+        btn.Click += (s, e) => OpenScreenshotViewer(file);
 
-            var img = new System.Windows.Controls.Image
-            {
-                Source = bitmap,
-                Stretch = System.Windows.Media.Stretch.UniformToFill
-            };
-            btn.Content = img;
-            btn.Click += (s, e) => OpenScreenshotViewer(file);
+        // Кнопка удаления поверх
+        var delBtn = new System.Windows.Controls.Button
+        {
+            Content = "✕", // C3: глиф вместо эмодзи 🗑
+            Width = 30, Height = 30,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
+            VerticalAlignment = System.Windows.VerticalAlignment.Top,
+            Margin = new Thickness(5),
+            Background = new SolidColorBrush(Color.FromArgb(180, 239, 68, 68)),
+            Foreground = Brushes.White,
+            FontWeight = FontWeights.Bold,
+            ToolTip = Services.Localization.Get("Main_TooltipDelete")
+        };
+        delBtn.Click += (s, e) => 
+        {
+            e.Handled = true;
+            DeleteScreenshot(file);
+        };
 
-            // Кнопка удаления поверх
-            var delBtn = new System.Windows.Controls.Button
-            {
-                Content = "🗑",
-                Width = 30, Height = 30,
-                HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
-                VerticalAlignment = System.Windows.VerticalAlignment.Top,
-                Margin = new Thickness(5),
-                Background = new SolidColorBrush(Color.FromArgb(180, 239, 68, 68)),
-                Foreground = Brushes.White,
-                FontWeight = FontWeights.Bold,
-                ToolTip = "Удалить"
-            };
-            delBtn.Click += (s, e) => 
-            {
-                e.Handled = true;
-                DeleteScreenshot(file);
-            };
+        // Кнопка копирования поверх
+        var copyBtn = new System.Windows.Controls.Button
+        {
+            Content = "⧉", // C3: глиф вместо эмодзи 📋
+            Width = 30, Height = 30,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
+            VerticalAlignment = System.Windows.VerticalAlignment.Top,
+            Margin = new Thickness(0, 5, 40, 0), // Отступ справа 40px (слева от кнопки удаления)
+            Background = new SolidColorBrush(Color.FromArgb(180, 16, 185, 129)),
+            Foreground = Brushes.White,
+            FontWeight = FontWeights.Bold,
+            ToolTip = Services.Localization.Get("Main_TooltipCopy")
+        };
+        copyBtn.Click += (s, e) => 
+        {
+            e.Handled = true;
+            CopyScreenshotToClipboard(file);
+        };
 
-            // Кнопка копирования поверх
-            var copyBtn = new System.Windows.Controls.Button
-            {
-                Content = "📋",
-                Width = 30, Height = 30,
-                HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
-                VerticalAlignment = System.Windows.VerticalAlignment.Top,
-                Margin = new Thickness(0, 5, 40, 0), // Отступ справа 40px (слева от кнопки удаления)
-                Background = new SolidColorBrush(Color.FromArgb(180, 16, 185, 129)),
-                Foreground = Brushes.White,
-                FontWeight = FontWeights.Bold,
-                ToolTip = "Копировать"
-            };
-            copyBtn.Click += (s, e) => 
-            {
-                e.Handled = true;
-                CopyScreenshotToClipboard(file);
-            };
-
-            container.Children.Add(btn);
-            container.Children.Add(copyBtn);
-            container.Children.Add(delBtn);
-            ScreenshotsPanel.Children.Add(container);
-        });
+        container.Children.Add(btn);
+        container.Children.Add(copyBtn);
+        container.Children.Add(delBtn);
+        ScreenshotsPanel.Children.Add(container);
     }
 
     private void OpenScreenshotViewer(string path)
@@ -1204,19 +1410,19 @@ public partial class MainWindow : Window
                 bitmap.EndInit();
 
                 System.Windows.Clipboard.SetImage(bitmap);
-                TxtStatus.Text = $"Скриншот скопирован в буфер обмена: {System.IO.Path.GetFileName(_currentViewedScreenshot)}";
+                ShowFlashStatus(Services.Localization.Format("Status_ScreenshotCopiedToClipboard", System.IO.Path.GetFileName(_currentViewedScreenshot)));
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"Ошибка при копировании: {ex.Message}", "Ошибка", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(Services.Localization.Format("Msg_CopyError", ex.Message), Services.Localization.Get("Msg_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
     }
 
     private void DeleteScreenshot(string path)
     {
-        var result = MessageBox.Show($"Вы уверены, что хотите удалить этот скриншот?\n\n{System.IO.Path.GetFileName(path)}", 
-                                     "Удаление", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        var result = MessageBox.Show(Services.Localization.Format("Msg_DeleteScreenshotConfirm", System.IO.Path.GetFileName(path)), 
+                                     Services.Localization.Get("Msg_DeleteTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning);
         
         if (result == MessageBoxResult.Yes)
         {
@@ -1230,7 +1436,7 @@ public partial class MainWindow : Window
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"Ошибка при удалении: {ex.Message}");
+                MessageBox.Show(Services.Localization.Format("Msg_DeleteError", ex.Message));
             }
         }
     }
@@ -1246,11 +1452,11 @@ public partial class MainWindow : Window
             bitmap.EndInit();
 
             System.Windows.Clipboard.SetImage(bitmap);
-            TxtStatus.Text = $"Скриншот скопирован: {System.IO.Path.GetFileName(path)}";
+            ShowFlashStatus(Services.Localization.Format("Status_ScreenshotCopied", System.IO.Path.GetFileName(path)));
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Ошибка при копировании: {ex.Message}", "Ошибка");
+            MessageBox.Show(Services.Localization.Format("Msg_CopyError", ex.Message), Services.Localization.Get("Msg_ErrorTitle"));
         }
     }
 
@@ -1263,9 +1469,9 @@ public partial class MainWindow : Window
             TxtLoggedInName.Text = _session?.Username ?? TxtNickname.Text;
             TxtLoggedInType.Text = _currentAuthType switch
             {
-                "Microsoft" => "Лицензионный аккаунт Microsoft",
-                "ElyBy" => "Аккаунт Ely.by",
-                _ => "Локальный режим"
+                "Microsoft" => Services.Localization.Get("Account_Microsoft"),
+                "ElyBy" => Services.Localization.Get("Account_Ely"),
+                _ => Services.Localization.Get("Account_Offline")
             };
             AuthChoicePanel.Visibility = Visibility.Collapsed;
             AccountPanel.Visibility = Visibility.Visible;
@@ -1288,12 +1494,28 @@ public partial class MainWindow : Window
 
     private void BtnLogout_Click(object sender, RoutedEventArgs e)
     {
+        // A1: при выходе из Microsoft-аккаунта чистим сохранённый вход CmlLib
+        // (ms_accounts.json) — иначе «тихое обновление» продолжит сидеть в аккаунте.
+        if (_currentAuthType == "Microsoft")
+        {
+            try
+            {
+                _ = Task.Run(async () =>
+                {
+                    try { await CreateMicrosoftLoginHandler().Signout(); }
+                    catch (Exception ex) { Services.LauncherLog.Error("AUTH: не удалось отозвать вход Microsoft (Signout)", ex); }
+                });
+            }
+            catch (Exception ex) { Services.LauncherLog.Error("AUTH: не удалось создать обработчик для Signout", ex); }
+        }
+
         _session = null;
+        _elyClientToken = null;
         _currentAuthType = "Offline";
-        BtnLogin.Content = "ВОЙТИ";
+        BtnLogin.Content = Services.Localization.Get("Main_Login");
         BtnLogin.Background = Brushes.Transparent;
         BtnLogin.Foreground = new SolidColorBrush(Color.FromRgb(161, 161, 170)); // Сброс на серый цвет (#a1a1aa)
-        TxtStatus.Text = "Вышли из аккаунта";
+        TxtStatus.Text = Services.Localization.Get("Status_SignedOut");
         AuthOverlay.Visibility = Visibility.Collapsed;
         AccountPanel.Visibility = Visibility.Collapsed;
         AuthChoicePanel.Visibility = Visibility.Visible;
@@ -1313,8 +1535,8 @@ public partial class MainWindow : Window
     {
         try
         {
-            TxtStatus.Text = "Авторизация Microsoft...";
-            var loginHandler = JELoginHandlerBuilder.BuildDefault();
+            TxtStatus.Text = Services.Localization.Get("Status_MicrosoftAuth");
+            var loginHandler = CreateMicrosoftLoginHandler();
             var session = await loginHandler.AuthenticateInteractively();
             
             _session = session;
@@ -1328,26 +1550,259 @@ public partial class MainWindow : Window
             
             AuthOverlay.Visibility = Visibility.Collapsed;
             UpdateAvatarByName(session.Username ?? "Player");
-            TxtStatus.Text = $"Вход выполнен: {session.Username}";
+            TxtStatus.Text = Services.Localization.Format("Status_LoggedInAs", session.Username ?? "");
             SaveSettings(); // Сохраняем сессию Microsoft
         }
         catch (OperationCanceledException)
         {
             // Пользователь сам закрыл окно входа — это нормально
-            TxtStatus.Text = "Готов к работе";
+            TxtStatus.Text = Services.Localization.Get("Main_StatusReady");
             AuthOverlay.Visibility = Visibility.Collapsed;
         }
         catch (Exception ex) when (ex.Message.Contains("cancel", StringComparison.OrdinalIgnoreCase) ||
                                     ex.Message.Contains("отмен", StringComparison.OrdinalIgnoreCase))
         {
-            TxtStatus.Text = "Готов к работе";
+            TxtStatus.Text = Services.Localization.Get("Main_StatusReady");
             AuthOverlay.Visibility = Visibility.Collapsed;
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Ошибка MS Auth: {ex.Message}");
-            TxtStatus.Text = "Ошибка входа Microsoft";
+            MessageBox.Show(Services.Localization.Format("Msg_MsLoginError", ex.Message));
+            TxtStatus.Text = Services.Localization.Get("Status_MicrosoftAuthError");
         }
+    }
+
+    // ===== A1 + N3: восстановление и проверка сохранённых сессий =====
+
+    /// <summary>
+    /// Кэш аккаунтов Microsoft храним в АБСОЛЮТНОЙ папке данных лаунчера.
+    /// BuildDefault() кладёт его в %APPDATA%\.minecraft\cml_accounts.json — чужую
+    /// для нас папку, зависящую от дефолтного MinecraftPath.
+    /// </summary>
+    private static CmlLib.Core.Auth.Microsoft.JELoginHandler CreateMicrosoftLoginHandler()
+    {
+        string accountsFile = System.IO.Path.Combine(Services.ConfigStore.DataDirectory, "ms_accounts.json");
+        try { Directory.CreateDirectory(Services.ConfigStore.DataDirectory); }
+        catch (Exception ex) { Services.LauncherLog.Error("Не удалось создать папку данных лаунчера", ex); }
+
+        var builder = new CmlLib.Core.Auth.Microsoft.JELoginHandlerBuilder()
+            .WithAccountManager(accountsFile);
+
+        // D8: если задан свой Azure App — используем его Client ID вместо публичного
+        // из CmlLib. Scopes берём у дефолта, чтобы список прав не расходился.
+        if (!string.IsNullOrWhiteSpace(MicrosoftClientId))
+        {
+            var def = CmlLib.Core.Auth.Microsoft.JELoginHandler.DefaultMicrosoftOAuthClientInfo;
+            builder = builder.WithOAuthProvider(
+                new XboxAuthNet.Game.OAuth.MicrosoftOAuthCodeFlowProvider(
+                    new XboxAuthNet.Game.OAuth.MicrosoftOAuthClientInfo(MicrosoftClientId, def.Scopes)));
+        }
+
+        return builder.Build();
+    }
+
+    /// <summary>
+    /// C3: совпадение «отображаемого» имени версии с префиксом вида «Forge 1.20.1».
+    /// Поддерживает и старый формат с эмодзи-иконкой («🛠 Forge 1.20.1») — такие имена
+    /// могли сохраниться в конфиге у пользователей. prefixLen — реальная длина префикса.
+    /// </summary>
+    private static bool StartsWithVersionPrefix(string versionText, string prefix, out int prefixLen)
+    {
+        // Вариант 1: новый формат без эмодзи — «Forge 1.20.1»
+        if (versionText.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            prefixLen = prefix.Length;
+            return true;
+        }
+
+        // Вариант 2: старый формат — «эмодзи + пробел + Forge 1.20.1».
+        // Пропускаем ведущие символы вне обычного текста (суррогатные пары эмодзи и спецсимволы).
+        int i = 0;
+        while (i < versionText.Length)
+        {
+            char c = versionText[i];
+            if (char.IsHighSurrogate(c) && i + 1 < versionText.Length && char.IsLowSurrogate(versionText[i + 1]))
+            {
+                i += 2;
+            }
+            else if (c > 0x2E00 && c != ' ')
+            {
+                i += 1;
+            }
+            else
+            {
+                break; // дошли до обычного текста
+            }
+
+            // Эмодзи отделено пробелом — после него ожидаем сам префикс
+            if (i < versionText.Length && versionText[i] == ' ')
+            {
+                i += 1;
+                break;
+            }
+        }
+
+        if (i > 0 && versionText[i..].StartsWith(prefix, StringComparison.Ordinal))
+        {
+            prefixLen = i + prefix.Length;
+            return true;
+        }
+
+        prefixLen = 0;
+        return false;
+    }
+
+    /// <summary>Разворачивает сессию из конфига. Битый/неполный JSON → null (честный повторный вход).</summary>
+    private MSession? TryRestoreSession(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try
+        {
+            var restored = JsonConvert.DeserializeObject<MSession>(json);
+            if (restored == null || !restored.CheckIsValid()) return null;
+            restored.UserType = "msa";
+            return restored;
+        }
+        catch (Exception ex)
+        {
+            LogError("Не удалось восстановить сессию аккаунта", ex);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Проверка восстановленных сессий при старте:
+    ///  • Ely.by — POST /auth/validate (см. docs.ely.by): 200 = живой, 400/401 = мёртв;
+    ///  • Microsoft — тихий refresh через кэш аккаунтов CmlLib, иначе срок действия JWT.
+    /// Нет сети → сессию НЕ трогаем: без причины пользователя из аккаунта не выкидываем.
+    /// </summary>
+    private async Task ValidateRestoredAuthAsync()
+    {
+        try
+        {
+            if (_currentAuthType == "ElyBy")
+            {
+                string? token = _session?.AccessToken;
+                if (string.IsNullOrEmpty(token)) { RequireRelogin("Ely.by"); return; }
+
+                // A1/N3 (решение по блокировке с документацией Ely.by): валидируем ТОЛЬКО
+                // при сохранённом clientToken. У легаси-пользователей его нет — без подтверждённой
+                // семантики /auth/validate логаутить их «по умолчанию» нельзя.
+                if (string.IsNullOrEmpty(_elyClientToken))
+                {
+                    TxtStatus.Text = Services.Localization.Get("Main_StatusReady");
+                    Services.LauncherLog.Error("AUTH: Ely.by — clientToken не сохранён, пропуск валидации токена (легаси-сессия)");
+                    return;
+                }
+
+                TxtStatus.Text = Services.Localization.Get("Status_CheckingElySession");
+                bool? valid = await ValidateElyTokenAsync(token, _elyClientToken);
+                if (valid == false) { RequireRelogin("Ely.by"); return; } // сервер сказал: мёртв
+
+                TxtStatus.Text = Services.Localization.Get("Main_StatusReady"); // true или null (нет сети) — оставляем сессию
+            }
+            else if (_currentAuthType == "Microsoft")
+            {
+                if (_session == null || !_session.CheckIsValid()) { RequireRelogin("Microsoft"); return; }
+
+                TxtStatus.Text = Services.Localization.Get("Status_CheckingMsSession");
+                try
+                {
+                    var refreshed = await CreateMicrosoftLoginHandler().AuthenticateSilently(CancellationToken.None);
+                    if (refreshed != null && refreshed.CheckIsValid())
+                    {
+                        _session = refreshed;
+                        _session.UserType = "msa";
+                        if (!string.IsNullOrEmpty(_session.Username)) TxtNickname.Text = _session.Username;
+                        SaveSettings(); // запоминаем обновлённый токен
+                        Services.LauncherLog.Error("AUTH: токен Microsoft обновлён тихо (без окна входа)");
+                    }
+                }
+                catch (HttpRequestException) { /* нет сети — сессию не трогаем */ }
+                catch (OperationCanceledException) { /* таймаут сети — сессию не трогаем */ }
+                catch (Exception ex)
+                {
+                    // Тихий refresh не удался. Токен просрочен → честный повторный вход;
+                    // не просрочен/не JWT → оставляем (нет причин выкидывать рабочую сессию)
+                    if (IsJwtExpired(_session.AccessToken) == true)
+                    {
+                        LogError("Сессия Microsoft истекла", ex);
+                        RequireRelogin("Microsoft");
+                        return;
+                    }
+                    Services.LauncherLog.Error(
+                        $"AUTH: тихое обновление токена Microsoft не удалось ({ex.GetType().Name}) — сессия оставлена", ex);
+                }
+
+                TxtStatus.Text = Services.Localization.Get("Main_StatusReady");
+            }
+        }
+        catch (Exception ex)
+        {
+            LogError("Ошибка проверки сохранённой сессии", ex);
+        }
+    }
+
+    /// <summary>
+    /// Проверка токена Ely.by: POST https://authserver.ely.by/auth/validate.
+    /// true — сервер подтвердил, false — токен мёртв (400/401), null — проверить не удалось (сеть).
+    /// </summary>
+    private static async Task<bool?> ValidateElyTokenAsync(string accessToken, string clientToken)
+    {
+        try
+        {
+            var content = new StringContent(JsonConvert.SerializeObject(new { accessToken, clientToken }),
+                Encoding.UTF8, "application/json");
+            using var response = await Services.Http.PostAsync(
+                "https://authserver.ely.by/auth/validate", content,
+                timeout: TimeSpan.FromSeconds(8));
+
+            if (response.IsSuccessStatusCode) return true;
+            int code = (int)response.StatusCode;
+            return code == 400 || code == 401 ? false : null;
+        }
+        catch { return null; } // нет сети — судьбу сессии не решаем
+    }
+
+    /// <summary>true — JWT просрочен, false — ещё действует, null — не JWT или не разобрать.</summary>
+    private static bool? IsJwtExpired(string? token)
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(token)) return null;
+            string[] parts = token.Split('.');
+            if (parts.Length != 3) return null;
+
+            string payload = parts[1].Replace('-', '+').Replace('_', '/');
+            payload = payload.PadRight(payload.Length + (4 - payload.Length % 4) % 4, '=');
+            var json = Newtonsoft.Json.Linq.JObject.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(payload)));
+            long? exp = json["exp"]?.ToObject<long?>();
+            if (exp == null) return null;
+
+            return DateTimeOffset.FromUnixTimeSeconds(exp.Value) <= DateTimeOffset.UtcNow;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Честный отказ: сбрасываем аккаунт в Offline, затираем токены, сообщаем статусом.</summary>
+    private void RequireRelogin(string provider)
+    {
+        _session = null;
+        _elyClientToken = null;
+        _currentAuthType = "Offline";
+
+        BtnLogin.Content = Services.Localization.Get("Main_Login");
+        BtnLogin.Background = Brushes.Transparent;
+        BtnLogin.Foreground = new SolidColorBrush(Color.FromRgb(161, 161, 170));
+        BtnLogin.FontWeight = FontWeights.Normal;
+
+        TxtStatus.Text = provider == "Microsoft"
+            ? Services.Localization.Get("Status_SessionExpiredMs")
+            : Services.Localization.Get("Status_SessionExpiredEly");
+
+        Services.LauncherLog.Error($"AUTH: сессия {provider} недействительна — выполнен сброс в Offline");
+        SaveSettings(); // обнуляет MicrosoftSessionJson / ElyByToken в конфиге
+        UpdateAvatarByName(TxtNickname.Text ?? "Player");
     }
 
     private void BtnShowElyLogin_Click(object sender, RoutedEventArgs e)
@@ -1357,6 +1812,7 @@ public partial class MainWindow : Window
         if (loginWin.ShowDialog() == true)
         {
             _session = loginWin.Session;
+            _elyClientToken = loginWin.ClientToken; // A1/N3: сохраняем для валидации при старте
             _currentAuthType = "ElyBy";
             
             // Если сервер вернул ник, обновляем его в поле ввода
@@ -1371,7 +1827,7 @@ public partial class MainWindow : Window
             
             AuthOverlay.Visibility = Visibility.Collapsed;
             UpdateAvatarByName(_session?.Username ?? "Player");
-            TxtStatus.Text = $"Вход выполнен через Ely.by: {_session?.Username}";
+            TxtStatus.Text = Services.Localization.Format("Status_LoggedInEly", _session?.Username ?? "");
             SaveSettings(); // Сразу сохраняем
         }
     }
@@ -1379,10 +1835,11 @@ public partial class MainWindow : Window
     private void BtnOfflineAuth_Click(object sender, RoutedEventArgs e)
     {
         _session = null;
+        _elyClientToken = null;
         _currentAuthType = "Offline";
-        BtnLogin.Content = "ВОЙТИ";
+        BtnLogin.Content = Services.Localization.Get("Main_Login");
         BtnLogin.Background = Brushes.Transparent;
-        TxtStatus.Text = "Переключено на локальный режим";
+        TxtStatus.Text = Services.Localization.Get("Status_SwitchedOffline");
         AuthOverlay.Visibility = Visibility.Collapsed;
         UpdateAvatarByName(TxtNickname.Text ?? "Player");
     }
@@ -1413,7 +1870,7 @@ public partial class MainWindow : Window
         string modsPath = System.IO.Path.Combine(_path.BasePath, "mods");
         if (!Directory.Exists(modsPath))
         {
-            MessageBox.Show("Папка модов не найдена.", "Восстановление", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(Services.Localization.Get("Msg_ModFolderNotFound"), Services.Localization.Get("Msg_RestoreTitle"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -1434,34 +1891,34 @@ public partial class MainWindow : Window
 
         if (restored > 0)
         {
-            TxtStatus.Text = $"Восстановлено {restored} мод(а)";
+            TxtStatus.Text = Services.Localization.Format("Status_RestoredMods", restored);
             CountDisabledMods(); // Пересчитываем
             // Показываем индикатор, если моды остались
             if (_disabledModsCount > 0)
-                TxtStatus.Text = $"⚠️ {_disabledModsCount} мод отключено прошлой попыткой — Показать";
+                TxtStatus.Text = Services.Localization.Format("Status_DisabledMods", _disabledModsCount);
         }
         else
         {
-            MessageBox.Show("Нет отключенных модов для восстановления.", "Восстановление", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(Services.Localization.Get("Msg_NoDisabledMods"), Services.Localization.Get("Msg_RestoreTitle"), MessageBoxButton.OK, MessageBoxImage.Information);
         }
     }
 
     private void OpenScreenshotsFolder_Click(object sender, RoutedEventArgs e)
     {
         var screenshotsPath = System.IO.Path.Combine(_path.BasePath, "screenshots");
-        EnsureAndOpenFolder(screenshotsPath, "Скриншоты");
+        EnsureAndOpenFolder(screenshotsPath, Services.Localization.Get("Main_MenuScreenshots"));
     }
 
     private void OpenModsFolder_Click(object sender, RoutedEventArgs e)
     {
         var modsPath = System.IO.Path.Combine(_path.BasePath, "mods");
-        EnsureAndOpenFolder(modsPath, "Моды");
+        EnsureAndOpenFolder(modsPath, Services.Localization.Get("Main_MenuMods"));
     }
 
     private void OpenShadersFolder_Click(object sender, RoutedEventArgs e)
     {
         var shadersPath = System.IO.Path.Combine(_path.BasePath, "shaderpacks");
-        EnsureAndOpenFolder(shadersPath, "Шейдеры");
+        EnsureAndOpenFolder(shadersPath, Services.Localization.Get("Main_MenuShaders"));
     }
 
 
@@ -1470,23 +1927,38 @@ public partial class MainWindow : Window
         if (!Directory.Exists(path))
         {
             Directory.CreateDirectory(path);
-            TxtStatus.Text = $"Папка {folderName} создана";
+            ShowFlashStatus(Services.Localization.Format("Msg_FolderCreated", folderName));
         }
         else
         {
-            TxtStatus.Text = $"Открыта папка: {folderName}";
+            ShowFlashStatus(Services.Localization.Format("Msg_FolderOpened", folderName));
         }
         Process.Start("explorer.exe", path);
     }
 
     private async void BtnPlay_Click(object sender, RoutedEventArgs e)
     {
+        // C8: EULA не принята — запуск заблокирован (страховка: кнопка и так выключена)
+        if (!_eulaAccepted)
+        {
+            EulaOverlay.Visibility = Visibility.Visible;
+            TxtStatus.Text = Services.Localization.Get("Status_AcceptEula");
+            return;
+        }
+
         // Если уже идет запуск - кнопка работает как "ОТМЕНА"
-        if (BtnPlay.Content.ToString() == "ОТМЕНА")
+        if (IsCancelLabel(BtnPlay.Content))
         {
             _launchCts?.Cancel();
-            TxtStatus.Text = "Отмена запуска...";
+            TxtStatus.Text = Services.Localization.Get("Status_LaunchCancelRequested");
             BtnPlay.IsEnabled = false; // Временно выключаем, пока идет процесс отмены
+            return;
+        }
+
+        // C9: файлы сейчас перепроверяются — параллельный запуск не даём
+        if (_verifyCts != null)
+        {
+            TxtStatus.Text = Services.Localization.Get("Status_CheckRunning");
             return;
         }
 
@@ -1498,18 +1970,18 @@ public partial class MainWindow : Window
 
         if (string.IsNullOrWhiteSpace(nick))
         {
-            MessageBox.Show("Введите никнейм!");
+            MessageBox.Show(Services.Localization.Get("Msg_EnterNickname"));
             return;
         }
 
         if (string.IsNullOrWhiteSpace(versionText))
         {
-            MessageBox.Show("Выберите версию!");
+            MessageBox.Show(Services.Localization.Get("Msg_SelectVersion"));
             return;
         }
 
         // Меняем текст на ОТМЕНА
-        BtnPlay.Content = "ОТМЕНА";
+        BtnPlay.Content = Services.Localization.Get("Main_Cancel");
         SaveSettings();
 
         _launchCts = new CancellationTokenSource();
@@ -1517,20 +1989,21 @@ public partial class MainWindow : Window
         try
         {
             string realVersionName = versionText;
-            bool isForge    = versionText.StartsWith("🛠 Forge ");
-            bool isNeoForge = versionText.StartsWith("⚡ NeoForge ");
-            bool isFabric   = versionText.StartsWith("🧵 Fabric ");
-            bool isOptiFine = versionText.StartsWith("✨ OptiFine ");
+            // C3: префиксы без эмодзи; старый формат с эмодзи (сохранённый SelectedVersion) тоже распознаём
+            int forgePrefixLen = 0, neoPrefixLen = 0, fabricPrefixLen = 0, quiltPrefixLen = 0;
+            bool isForge    = StartsWithVersionPrefix(versionText, "Forge ", out forgePrefixLen);
+            bool isNeoForge = !isForge && StartsWithVersionPrefix(versionText, "NeoForge ", out neoPrefixLen);
+            bool isFabric   = !isForge && !isNeoForge && StartsWithVersionPrefix(versionText, "Fabric ", out fabricPrefixLen);
+            bool isQuilt    = !isForge && !isNeoForge && !isFabric && StartsWithVersionPrefix(versionText, "Quilt ", out quiltPrefixLen);
+            bool isOptiFine = StartsWithVersionPrefix(versionText, "OptiFine ", out _);
+            int prefixLen = isNeoForge ? neoPrefixLen : isFabric ? fabricPrefixLen : isQuilt ? quiltPrefixLen : forgePrefixLen;
 
-            if (isForge || isFabric || isNeoForge)
+            if (isForge || isFabric || isNeoForge || isQuilt)
             {
-                // Определяем длину префикса: "🛠 Forge " = 9 символов (emoji+пробел+слово+пробел)
-                int prefixLen = isNeoForge ? 10 : 9; // "⚡ NeoForge " длиннее
-                string mcVersion = versionText.Substring(prefixLen).Trim();
-                
+                string mcVersion = versionText.Substring(prefixLen).Trim();                
                 var localVersions = await _launcher.GetAllVersionsAsync();
                 bool exists = false;
-                string modTag = isForge ? "forge" : (isNeoForge ? "neoforge" : "fabric");
+                string modTag = isForge ? "forge" : (isNeoForge ? "neoforge" : (isQuilt ? "quilt" : "fabric"));
                 foreach (var v in localVersions)
                 {
                     if (v.Name.Contains(mcVersion, StringComparison.OrdinalIgnoreCase) && 
@@ -1546,15 +2019,19 @@ public partial class MainWindow : Window
                 {
                     if (isForge)
                     {
-                        await InstallForge(mcVersion);
+                        await InstallForge(mcVersion, _launchCts.Token);
                     }
                     else if (isNeoForge)
                     {
-                        await InstallNeoForge(mcVersion);
+                        await InstallNeoForge(mcVersion, _launchCts.Token);
+                    }
+                    else if (isQuilt)
+                    {
+                        await InstallQuilt(mcVersion, _launchCts.Token);
                     }
                     else
                     {
-                        await InstallFabric(mcVersion);
+                        await InstallFabric(mcVersion, _launchCts.Token);
                     }
                     
                     await LoadVersions();
@@ -1572,14 +2049,13 @@ public partial class MainWindow : Window
             }
             else if (isOptiFine)
             {
-                // "✨ OptiFine 1.20.4" -> "1.20.4"
-                string mcVersion = versionText.Substring("✨ OptiFine ".Length).Trim();
-                realVersionName = await EnsureOptiFine(mcVersion);
+                // "OptiFine 1.20.4" -> "1.20.4" (старый формат с эмодзи распознаётся тем же helper'ом)
+                StartsWithVersionPrefix(versionText, "OptiFine ", out int optiPrefixLen);
+                string mcVersion = versionText.Substring(optiPrefixLen).Trim();
+                realVersionName = await EnsureOptiFine(mcVersion, _launchCts.Token);
                 if (string.IsNullOrEmpty(realVersionName))
                 {
-                    MessageBox.Show(
-                        "Не удалось установить OptiFine для этой версии.\n" +
-                        "Возможно, OptiFine ещё не вышел для неё, или нет интернета.",
+            MessageBox.Show(Services.Localization.Format("Msg_OptiFineInstallFailed"),
                         "OptiFine", MessageBoxButton.OK, MessageBoxImage.Warning);
                     ResetPlayButton();
                     return;
@@ -1590,12 +2066,12 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException)
         {
-            TxtStatus.Text = "Запуск отменен";
+            TxtStatus.Text = Services.Localization.Get("Status_LaunchCancelled");
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Ошибка: {ex.Message}");
-            TxtStatus.Text = "Ошибка";
+            MessageBox.Show(Services.Localization.Format("Msg_Error", ex.Message));
+            TxtStatus.Text = Services.Localization.Get("Status_Error");
         }
         finally
         {
@@ -1605,32 +2081,180 @@ public partial class MainWindow : Window
 
     private void ResetPlayButton()
     {
-        BtnPlay.Content = "ЗАПУСТИТЬ";
-        BtnPlay.IsEnabled = true;
+        BtnPlay.Content = Services.Localization.Get("Main_Play");
+        // C8: после отказа от EULA кнопка не должна снова стать активной
+        BtnPlay.IsEnabled = _eulaAccepted;
         _launchCts?.Dispose();
         _launchCts = null;
     }
 
-    private async Task InstallFabric(string mcVersion)
+    /// <summary>
+    /// Подпись кнопки = «ОТМЕНА»? Сравниваем и с текущим языком, и с литералами обоих языков:
+    /// после переключения языка во время запуска текст кнопки не перерисовывается.
+    /// </summary>
+    private static bool IsCancelLabel(object? content)
+    {
+        var s = content?.ToString();
+        if (string.IsNullOrEmpty(s)) return false;
+        return s == Services.Localization.Get("Main_Cancel") || s == "ОТМЕНА" || s == "CANCEL";
+    }
+
+    /// <summary>
+    /// B-блок (FastLaunch): можно ли пропустить проверку целостности при запуске.
+    /// Пропускаем только когда (1) пользователь включил «Быстрый запуск» в настройках
+    /// и (2) профиль версии уже на диске — без него запускать просто нечего.
+    /// </summary>
+    private bool ShouldSkipIntegrityCheck(string versionName)
+    {
+        bool fast = true;
+        Dispatcher.Invoke(() => fast = CheckFastLaunch.IsChecked ?? true);
+        if (!fast) return false; // выключен — проверяем всегда
+
+        string jsonPath = System.IO.Path.Combine(
+            _path.BasePath, "versions", versionName, $"{versionName}.json");
+        return System.IO.File.Exists(jsonPath);
+    }
+
+    // ===== C8: экран EULA Mojang при первом запуске =====
+
+    /// <summary>Принятие EULA: запоминаем в конфиге, снимаем блокировку запуска.</summary>
+    private void BtnEulaAccept_Click(object sender, RoutedEventArgs e)
+    {
+        _eulaAccepted = true;
+        EulaOverlay.Visibility = Visibility.Collapsed;
+        BtnPlay.IsEnabled = true;
+        TxtStatus.Text = Services.Localization.Get("Status_EulaAccepted");
+
+        if (!SaveSettings())
+            TxtStatus.Text = Services.Localization.Format("Status_EulaNotSaved", Services.LauncherLog.LogFilePath);
+    }
+
+    /// <summary>Отказ: без принятия EULA играть нельзя — честно закрываем приложение.</summary>
+    private void BtnEulaDecline_Click(object sender, RoutedEventArgs e)
+    {
+        var answer = System.Windows.MessageBox.Show(
+            Services.Localization.Get("Msg_EulaDeclineConfirm"),
+            Services.Localization.Get("Msg_EulaDeclineTitle"),
+            MessageBoxButton.YesNo, MessageBoxImage.Question);
+
+        if (answer == MessageBoxResult.Yes)
+        {
+            SaveSettings(); // сохраняем всё, что успели настроить
+            Application.Current.Shutdown();
+        }
+    }
+
+    // ===== C9: проверка целостности файлов версии =====
+
+    /// <summary>Отмена идущей проверки (null = проверка не идёт).</summary>
+    private CancellationTokenSource? _verifyCts;
+
+    /// <summary>
+    /// Перепроверяет все файлы выбранной версии через CmlLib InstallAsync:
+    /// недостающие/битые скачиваются заново, в статусе — прогресс и итоговый отчёт.
+    /// Повторный клик во время проверки работает как «ОТМЕНА» (N4-дух).
+    /// </summary>
+    private async void BtnVerifyFiles_Click(object sender, RoutedEventArgs e)
+    {
+        // Повторный клик = отмена
+        if (_verifyCts != null)
+        {
+            _verifyCts.Cancel();
+            TxtStatus.Text = Services.Localization.Get("Status_CheckCancelling");
+            return;
+        }
+
+        if (IsCancelLabel(BtnPlay.Content))
+        {
+            TxtStatus.Text = Services.Localization.Get("Status_LaunchRunning");
+            return;
+        }
+
+        if (!_eulaAccepted)
+        {
+            EulaOverlay.Visibility = Visibility.Visible;
+            TxtStatus.Text = Services.Localization.Get("Status_AcceptEula");
+            return;
+        }
+
+        string? versionText = ComboVersions.SelectedItem?.ToString();
+        if (string.IsNullOrWhiteSpace(versionText))
+        {
+            MessageBox.Show(Services.Localization.Get("Msg_SelectVersion"));
+            return;
+        }
+
+        if (StartsWithVersionPrefix(versionText, "OptiFine ", out _))
+        {
+            // Пункт OptiFine — это не имя установленной версии: её ставят при запуске
+            MessageBox.Show(Services.Localization.Get("Msg_OptiFineNotInstallable"),
+                Services.Localization.Get("Msg_VerifyTitle"), MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        _verifyCts = new CancellationTokenSource();
+        var ct = _verifyCts.Token;
+        BtnVerifyFiles.Content = Services.Localization.Get("Main_CancelDots");
+        long downloaded = 0;
+        int total = 0;
+
+        try
+        {
+            TxtStatus.Text = Services.Localization.Format("Status_CheckFilesVersion", versionText);
+
+            var fileProgress = new Progress<InstallerProgressChangedEventArgs>(p =>
+            {
+                total = p.TotalTasks;
+                // Имя файла длинное — в статус-бар не влезает, показываем счётчик
+                TxtStatus.Text = Services.Localization.Format("Status_CheckFilesProgress", versionText, p.ProgressedTasks, p.TotalTasks);
+            });
+            var byteProgress = new Progress<ByteProgress>(p => downloaded = p.ProgressedBytes);
+
+            await _launcher.InstallAsync(versionText, fileProgress, byteProgress, ct);
+
+            TxtStatus.Text = downloaded > 0
+                ? Services.Localization.Format("Status_CheckFilesDoneDownloaded", total, downloaded / (1024 * 1024))
+                : Services.Localization.Format("Status_CheckFilesDoneClean", total);
+        }
+        catch (OperationCanceledException)
+        {
+            TxtStatus.Text = Services.Localization.Get("Status_CheckCancelled");
+        }
+        catch (Exception ex)
+        {
+            LogError("Ошибка проверки файлов", ex);
+            MessageBox.Show(
+                Services.Localization.Format("Msg_CheckFailed", ex.Message, Services.LauncherLog.LogFilePath),
+                Services.Localization.Get("Msg_VerifyTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            TxtStatus.Text = Services.Localization.Get("Status_CheckError");
+        }
+        finally
+        {
+            _verifyCts?.Dispose();
+            _verifyCts = null;
+            BtnVerifyFiles.Content = Services.Localization.Get("Main_VerifyFiles");
+        }
+    }
+
+    private async Task InstallFabric(string mcVersion, CancellationToken ct = default)
     {
         try 
         {
-            TxtStatus.Text = $"Установка Fabric для {mcVersion}...";
+            TxtStatus.Text = Services.Localization.Format("Status_FabricInstalling", mcVersion);
             
-            using var client = new HttpClient();
             // 1. Получаем список загрузчиков для этой версии игры
             string loadersUrl = $"https://meta.fabricmc.net/v2/versions/loader/{mcVersion}";
-            var response = await client.GetStringAsync(loadersUrl);
+            string response = await Services.Http.GetStringAsync(loadersUrl, ct: ct);
             var loaders = JsonConvert.DeserializeObject<dynamic[]>(response);
             
             if (loaders == null || loaders.Length == 0)
-                throw new Exception("Не удалось найти Fabric для этой версии игры.");
+                throw new Exception(Services.Localization.Get("Exc_FabricNotFound"));
                 
             string loaderVersion = loaders[0].loader.version;
             
             // 2. Получаем полный профиль версии
             string profileUrl = $"https://meta.fabricmc.net/v2/versions/loader/{mcVersion}/{loaderVersion}/profile/json";
-            var profileJson = await client.GetStringAsync(profileUrl);
+            string profileJson = await Services.Http.GetStringAsync(profileUrl, ct: ct);
             
             // 3. Сохраняем в папку versions
             string fabricVersionName = $"fabric-loader-{loaderVersion}-{mcVersion}";
@@ -1638,33 +2262,82 @@ public partial class MainWindow : Window
             Directory.CreateDirectory(versionPath);
             
             string jsonFileName = System.IO.Path.Combine(versionPath, $"{fabricVersionName}.json");
-            await File.WriteAllTextAsync(jsonFileName, profileJson);
+            await File.WriteAllTextAsync(jsonFileName, profileJson, ct);
             
-            TxtStatus.Text = $"Fabric {mcVersion} успешно установлен!";
+            TxtStatus.Text = Services.Localization.Format("Status_FabricInstalled", mcVersion);
         }
+        catch (OperationCanceledException) { throw; } // «ОТМЕНА» — не превращаем в «Ошибка»
         catch (Exception ex)
         {
-            throw new Exception($"Ошибка при установке Fabric: {ex.Message}");
+            throw new Exception(Services.Localization.Format("Exc_FabricInstall", ex.Message));
         }
     }
 
-    private async Task InstallNeoForge(string mcVersion)
+    /// <summary>
+    /// Установка Quilt Loader: официальный Quilt Meta (meta.quiltmc.org/v3),
+    /// структура API зеркальна Fabric. Профиль кладётся в versions/{id}/{id}.json.
+    /// </summary>
+    private async Task InstallQuilt(string mcVersion, CancellationToken ct = default)
     {
-        TxtStatus.Text = $"Поиск NeoForge для {mcVersion}...";
         try
         {
-            using var client = new HttpClient();
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0");
-            client.Timeout = TimeSpan.FromMinutes(5);
+            TxtStatus.Text = Services.Localization.Format("Status_QuiltInstalling", mcVersion);
 
+            // 1. Список загрузчиков Quilt для этой версии игры
+            string loadersUrl = $"https://meta.quiltmc.org/v3/versions/loader/{mcVersion}";
+            string response = await Services.Http.GetStringAsync(loadersUrl, userAgent: "KVANTLauncher/1.1", ct: ct);
+            var loaders = JsonConvert.DeserializeObject<Newtonsoft.Json.Linq.JArray>(response);
+            if (loaders == null || loaders.Count == 0)
+                throw new Exception(Services.Localization.Format("Exc_QuiltUnsupported", mcVersion));
+
+            string loaderVersion = loaders[0]["loader"]?["version"]?.ToString()
+                ?? throw new Exception(Services.Localization.Get("Exc_QuiltMetaNoLoader"));
+
+            // 2. Готовый профиль версии (id, библиотеки, аргументы)
+            string profileUrl =
+                $"https://meta.quiltmc.org/v3/versions/loader/{mcVersion}/{loaderVersion}/profile/json";
+            string profileJson = await Services.Http.GetStringAsync(profileUrl, userAgent: "KVANTLauncher/1.1", ct: ct);
+
+            // 3. Имя версии берём ИЗ профиля (id) — так гарантированно совпадает с тем,
+            //    что запишет CmlLib; без id собираем сами в формате Quilt.
+            string quiltName;
+            try
+            {
+                var profile = Newtonsoft.Json.Linq.JObject.Parse(profileJson);
+                quiltName = profile["id"]?.ToString() ?? "";
+            }
+            catch { quiltName = ""; }
+            if (string.IsNullOrWhiteSpace(quiltName))
+                quiltName = $"quilt-loader-{loaderVersion}-{mcVersion}";
+
+            string versionPath = System.IO.Path.Combine(_path.BasePath, "versions", quiltName);
+            Directory.CreateDirectory(versionPath);
+            string jsonFileName = System.IO.Path.Combine(versionPath, $"{quiltName}.json");
+            await File.WriteAllTextAsync(jsonFileName, profileJson, ct);
+
+            TxtStatus.Text = Services.Localization.Format("Status_QuiltInstalled", mcVersion);
+        }
+        catch (OperationCanceledException) { throw; } // «ОТМЕНА» — не превращаем в «Ошибка»
+        catch (Exception ex)
+        {
+            throw new Exception(Services.Localization.Format("Exc_QuiltInstall", ex.Message));
+        }
+    }
+
+    private async Task InstallNeoForge(string mcVersion, CancellationToken ct = default)
+    {
+        TxtStatus.Text = Services.Localization.Format("Status_NeoforgeSearching", mcVersion);
+        try
+        {
             bool is1201 = mcVersion == "1.20.1";
             string artifact = is1201 ? "forge" : "neoforge";
             string group    = is1201 ? "net/neoforged/forge" : "net/neoforged/neoforge";
             string apiUrl   = $"https://maven.neoforged.net/api/maven/versions/releases/{group.Replace('/', '.')}";
 
             // 1. Получаем список релизных версий
-            string json = await client.GetStringAsync(
-                $"https://maven.neoforged.net/api/maven/versions/releases/{group}");
+            string json = await Services.Http.GetStringAsync(
+                $"https://maven.neoforged.net/api/maven/versions/releases/{group}",
+                userAgent: "Mozilla/5.0", timeout: TimeSpan.FromMinutes(5), ct: ct);
             var data = JsonConvert.DeserializeObject<Newtonsoft.Json.Linq.JObject>(json);
             var allVers = data?["versions"]?.ToObject<List<string>>() ?? new List<string>();
 
@@ -1677,34 +2350,33 @@ public partial class MainWindow : Window
                 .FirstOrDefault();
 
             if (string.IsNullOrEmpty(loaderVer))
-                throw new Exception($"NeoForge ещё не вышел для Minecraft {mcVersion}.");
+                throw new Exception(Services.Localization.Format("Exc_NeoforgeNotReleased", mcVersion));
 
             // 2. Скачиваем installer.jar
             string installerUrl = $"https://maven.neoforged.net/releases/{group}/{loaderVer}/{artifact}-{loaderVer}-installer.jar";
-            TxtStatus.Text = $"Загрузка NeoForge {loaderVer} installer...";
-            byte[] installerBytes = await client.GetByteArrayAsync(installerUrl);
+            TxtStatus.Text = Services.Localization.Format("Status_NeoforgeInstallerDownloading", loaderVer);
+            byte[] installerBytes = await Services.Http.GetByteArrayAsync(installerUrl,
+                userAgent: "Mozilla/5.0", timeout: TimeSpan.FromMinutes(5), ct: ct);
 
             string tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "KVANT_NEOFORGE");
             Directory.CreateDirectory(tempDir);
             string installerPath = System.IO.Path.Combine(tempDir, $"neoforge-{loaderVer}-installer.jar");
-            await File.WriteAllBytesAsync(installerPath, installerBytes);
+            await File.WriteAllBytesAsync(installerPath, installerBytes, ct);
 
             // 2.1. Проверка SHA-256 по официальному чексумму maven.neoforged.net
             //     (сегодня maven не публикует чексуммы — до их появления файл принимается
             //      с предупреждением и записью вычисленного хеша в лог, см. trusted_assets.json)
             bool verified = await Services.DownloadVerifier.VerifyRemoteChecksumAsync(
-                "neoforge-installer", installerUrl, installerPath, client);
+                "neoforge-installer", installerUrl, installerPath, Services.Http.Client);
             if (!verified)
             {
-                throw new Exception(
-                    "Установщик NeoForge не прошёл проверку SHA-256.\n" +
-                    "Подробности в logs/launcher_errors.log");
+                throw new Exception(Services.Localization.Get("Exc_NeoforgeSha"));
             }
 
             // 3. Запускаем: java -jar installer.jar --installClient <mcDir>
             // Используем ту же Java, что и для игры
             string javaExe = GetInstallerJavaPath();
-            TxtStatus.Text = $"Установка NeoForge {loaderVer}...";
+            TxtStatus.Text = Services.Localization.Format("Status_NeoforgeInstalling", loaderVer);
 
             var proc = new Process
             {
@@ -1723,23 +2395,42 @@ public partial class MainWindow : Window
             proc.Start();
             proc.BeginOutputReadLine();
             proc.BeginErrorReadLine();
-            await proc.WaitForExitAsync();
+            await WaitForInstallerAsync(proc, ct);
 
             if (proc.ExitCode != 0)
-                throw new Exception($"Установщик NeoForge завершился с кодом {proc.ExitCode}.");
+                throw new Exception(Services.Localization.Format("Exc_NeoforgeExitCode", proc.ExitCode));
 
-            TxtStatus.Text = $"NeoForge {loaderVer} успешно установлен!";
+            TxtStatus.Text = Services.Localization.Format("Status_NeoforgeInstalled", loaderVer);
         }
+        catch (OperationCanceledException) { throw; } // «ОТМЕНА» — не превращаем в «Ошибка»
         catch (Exception ex)
         {
-            throw new Exception($"Ошибка при установке NeoForge: {ex.Message}");
+            throw new Exception(Services.Localization.Format("Exc_NeoforgeInstall", ex.Message));
+        }
+    }
+
+    /// <summary>
+    /// Ожидание внешнего установщика с учётом «ОТМЕНЫ»: при отмене процесс убиваем,
+    /// иначе он продолжил бы ставить игру уже после отказа пользователя.
+    /// </summary>
+    private static async Task WaitForInstallerAsync(Process proc, CancellationToken ct)
+    {
+        try
+        {
+            await proc.WaitForExitAsync(ct);
+        }
+        catch (OperationCanceledException)
+        {
+            try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); }
+            catch (Exception ex) { Services.LauncherLog.Error("Не удалось остановить установщик после отмены", ex); }
+            throw;
         }
     }
 
     // Возвращает реальное имя установленной версии OptiFine, или пустую строку если не удалось
-    private async Task<string> EnsureOptiFine(string mcVersion)
+    private async Task<string> EnsureOptiFine(string mcVersion, CancellationToken ct = default)
     {
-        TxtStatus.Text = $"Поиск OptiFine для {mcVersion}...";
+        TxtStatus.Text = Services.Localization.Format("Status_OptiFineSearching", mcVersion);
         try
         {
             // Сначала проверяем — может OptiFine уже установлен?
@@ -1751,9 +2442,9 @@ public partial class MainWindow : Window
                     return v.Name;
             }
 
-            using var client = new HttpClient();
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
-            client.Timeout = TimeSpan.FromMinutes(5);
+            // Общий клиент: UA/таймаут задаём на каждый запрос
+            const string ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)";
+            var slowTimeout = TimeSpan.FromMinutes(5);
 
             // Перебираем суффиксы от новых к старым
             var suffixes = new[] { "J2","J1","J","I9","I8","I7","I6","I5","I4","I3","I2","I1","I","H9","H8","H7","H6","H5" };
@@ -1763,13 +2454,15 @@ public partial class MainWindow : Window
             // Зеркало 1: Официальный adloadx
             foreach (var s in suffixes)
             {
+                ct.ThrowIfCancellationRequested(); // N4: «ОТМЕНА» прерывает перебор зеркал
                 string name = $"OptiFine_{mcVersion}_HD_U_{s}.jar";
                 string url  = $"https://optifine.net/adloadx?f={name}";
                 try
                 {
-                    var r = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
+                    var r = await Services.Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ua, slowTimeout, ct);
                     if (r.IsSuccessStatusCode && r.Content.Headers.ContentLength > 100_000)
-                    { downloadUrl = url; jarName = name; break; }
+                    { downloadUrl = url; jarName = name; r.Dispose(); break; }
+                    r.Dispose();
                 }
                 catch { LogError("Необработанное исключение в блоке try"); }
             }
@@ -1779,34 +2472,36 @@ public partial class MainWindow : Window
             {
                 foreach (var s in suffixes)
                 {
+                    ct.ThrowIfCancellationRequested(); // N4: «ОТМЕНА» прерывает перебор зеркал
                     string name = $"OptiFine_{mcVersion}_HD_U_{s}.jar";
                     string url  = $"https://bmclapi2.bangbang93.com/optifine/{mcVersion}/HD_U/{s}";
                     try
                     {
-                        var r = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
+                        var r = await Services.Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ua, slowTimeout, ct);
                         if (r.IsSuccessStatusCode)
-                        { downloadUrl = url; jarName = name; break; }
+                        { downloadUrl = url; jarName = name; r.Dispose(); break; }
+                        r.Dispose();
                     }
                     catch { LogError("Необработанное исключение в блоке try"); }
                 }
             }
 
             if (downloadUrl == null || jarName == null)
-                throw new Exception($"Не удалось найти OptiFine для Minecraft {mcVersion}.");
+                throw new Exception(Services.Localization.Format("Exc_OptiFineNotFound", mcVersion));
 
-            TxtStatus.Text = $"Загрузка {jarName}...";
-            byte[] bytes = await client.GetByteArrayAsync(downloadUrl);
+            TxtStatus.Text = Services.Localization.Format("Status_DownloadingFile", jarName);
+            byte[] bytes = await Services.Http.GetByteArrayAsync(downloadUrl, ua, slowTimeout, ct);
             if (bytes.Length < 100_000)
-                throw new Exception("Скачан пустой файл OptiFine.");
+                throw new Exception(Services.Localization.Get("Exc_OptiFineEmpty"));
 
             string tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "KVANT_OPTIFINE");
             Directory.CreateDirectory(tempDir);
             string jarPath = System.IO.Path.Combine(tempDir, jarName);
-            await File.WriteAllBytesAsync(jarPath, bytes);
+            await File.WriteAllBytesAsync(jarPath, bytes, ct);
 
             // Запускаем: java -jar OptiFine.jar <mcDir> — это официальный headless-режим
             string javaExe = GetInstallerJavaPath();
-            TxtStatus.Text = "Установка OptiFine...";
+            TxtStatus.Text = Services.Localization.Get("Status_OptiFineInstalling");
             var proc = new Process
             {
                 StartInfo = new ProcessStartInfo
@@ -1823,7 +2518,7 @@ public partial class MainWindow : Window
             proc.Start();
             string outTxt = await proc.StandardOutput.ReadToEndAsync();
             string errTxt = await proc.StandardError.ReadToEndAsync();
-            await proc.WaitForExitAsync();
+            await WaitForInstallerAsync(proc, ct);
 
             // Проверяем появление версии
             await LoadVersions();
@@ -1833,7 +2528,7 @@ public partial class MainWindow : Window
                 if (v.Name.Contains("OptiFine", StringComparison.OrdinalIgnoreCase) &&
                     v.Name.Contains(mcVersion, StringComparison.OrdinalIgnoreCase))
                 {
-                    TxtStatus.Text = $"OptiFine {v.Name} установлен!";
+                    TxtStatus.Text = Services.Localization.Format("Status_OptiFineInstalled", v.Name);
                     return v.Name;
                 }
             }
@@ -1842,17 +2537,16 @@ public partial class MainWindow : Window
             Dispatcher.Invoke(() =>
             {
                 var res = MessageBox.Show(
-                    $"Тихая установка OptiFine не сработала.\n" +
-                    $"Сейчас откроется установщик — просто нажмите \"Install\" и он сам найдёт папку.\n\n" +
-                    $"После установки снова нажмите ЗАПУСТИТЬ.",
+                    Services.Localization.Get("Msg_OptiFineSilentFailed"),
                     "OptiFine", MessageBoxButton.OK, MessageBoxImage.Information);
                 Process.Start(new ProcessStartInfo { FileName = javaExe, Arguments = $"-jar \"{jarPath}\"", UseShellExecute = false });
             });
             return "";
         }
+        catch (OperationCanceledException) { throw; } // «ОТМЕНА» — не превращаем в пустой результат
         catch (Exception ex)
         {
-            TxtStatus.Text = "Ошибка OptiFine: " + ex.Message;
+            TxtStatus.Text = Services.Localization.Format("Status_OptiFineError", ex.Message);
             return "";
         }
     }
@@ -1885,25 +2579,8 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Определяет, какая версия Java нужна для Minecraft</summary>
-    private int GetRequiredJavaVersion(string mcVersion)
-    {
-        if (string.IsNullOrEmpty(mcVersion)) return 8;
-
-        // Minecraft 1.17+ требует Java 16+
-        // Minecraft 1.18+ требует Java 17+
-        // Minecraft 1.20.5+ требует Java 21+
-        if (mcVersion.Contains("1.20.5") || mcVersion.Contains("1.20.6") || mcVersion.Contains("1.21") || mcVersion.Contains("1.22"))
-            return 21;
-        if (mcVersion.Contains("1.18") || mcVersion.Contains("1.19") || mcVersion.Contains("1.20"))
-            return 17;
-        if (mcVersion.Contains("1.17"))
-            return 16;
-
-        return 8; // Все версии до 1.17 работают на Java 8
-    }
-
     /// <summary>Скачивает Java с Adoptium если нужной версии нет</summary>
-    private async Task<string> EnsureJavaAvailable(int requiredVersion)
+    private async Task<string> EnsureJavaAvailable(int requiredVersion, CancellationToken ct = default)
     {
         // Сначала проверяем системную Java
         string existingJava = FindJavaWithVersion(requiredVersion);
@@ -1911,7 +2588,7 @@ public partial class MainWindow : Window
             return existingJava;
 
         // Java не найдена — скачиваем
-        TxtStatus.Text = $"Скачивание Java {requiredVersion}...";
+        TxtStatus.Text = Services.Localization.Format("Status_JavaDownloading", requiredVersion);
 
         try
         {
@@ -1922,43 +2599,43 @@ public partial class MainWindow : Window
             {
                 Directory.CreateDirectory(_javaRuntimeDir);
 
-                using (var client = new HttpClient())
+                // Один общий клиент: таймаут 10 мин — на каждый запрос
+                var longTimeout = TimeSpan.FromMinutes(10);
+
+                // 1. Берём ссылку и ОФИЦИАЛЬНЫЙ SHA-256 из API Adoptium (доверенный источник)
+                string metaUrl = $"https://api.adoptium.net/v3/assets/latest/{requiredVersion}/hotspot" +
+                                 "?architecture=x64&image_type=jdk&os=windows&vendor=eclipse";
+                string metaJson = await Services.Http.GetStringAsync(metaUrl, timeout: longTimeout, ct: ct);
+                var meta = JsonConvert.DeserializeObject<Newtonsoft.Json.Linq.JArray>(metaJson);
+                var pkg = meta?.FirstOrDefault()?["binary"]?["package"];
+                string? downloadUrl = pkg?["link"]?.ToString();
+                string? expectedSha256 = pkg?["checksum"]?.ToString();
+
+                if (string.IsNullOrEmpty(downloadUrl) || string.IsNullOrEmpty(expectedSha256))
+                    throw new Exception(Services.Localization.Get("Exc_AdoptiumApi"));
+
+                // 2. Скачиваем сам пакет по официальной ссылке
+                using (var response = await Services.Http.GetAsync(downloadUrl, HttpCompletionOption.ResponseHeadersRead, timeout: longTimeout, ct: ct))
                 {
-                    client.Timeout = TimeSpan.FromMinutes(10);
-
-                    // 1. Берём ссылку и ОФИЦИАЛЬНЫЙ SHA-256 из API Adoptium (доверенный источник)
-                    string metaUrl = $"https://api.adoptium.net/v3/assets/latest/{requiredVersion}/hotspot" +
-                                     "?architecture=x64&image_type=jdk&os=windows&vendor=eclipse";
-                    string metaJson = await client.GetStringAsync(metaUrl);
-                    var meta = JsonConvert.DeserializeObject<Newtonsoft.Json.Linq.JArray>(metaJson);
-                    var pkg = meta?.FirstOrDefault()?["binary"]?["package"];
-                    string? downloadUrl = pkg?["link"]?.ToString();
-                    string? expectedSha256 = pkg?["checksum"]?.ToString();
-
-                    if (string.IsNullOrEmpty(downloadUrl) || string.IsNullOrEmpty(expectedSha256))
-                        throw new Exception("API Adoptium не вернул ссылку или SHA-256 на пакет Java.");
-
-                    // 2. Скачиваем сам пакет по официальной ссылке
-                    var response = await client.GetAsync(downloadUrl, HttpCompletionOption.ResponseHeadersRead);
                     response.EnsureSuccessStatusCode();
 
                     long? totalBytes = response.Content.Headers.ContentLength;
-                    using (var stream = await response.Content.ReadAsStreamAsync())
+                    using (var stream = await response.Content.ReadAsStreamAsync(ct))
                     using (var fileStream = new FileStream(zipPath, FileMode.Create, FileAccess.Write))
                     {
                         byte[] buffer = new byte[8192];
                         long downloaded = 0;
                         int bytesRead;
 
-                        while ((bytesRead = await stream.ReadAsync(buffer, 0, buffer.Length)) > 0)
+                        while ((bytesRead = await stream.ReadAsync(buffer, 0, buffer.Length, ct)) > 0)
                         {
-                            await fileStream.WriteAsync(buffer, 0, bytesRead);
+                            await fileStream.WriteAsync(buffer, 0, bytesRead, ct);
                             downloaded += bytesRead;
 
                             if (totalBytes > 0)
                             {
                                 int progress = (int)(downloaded * 100 / totalBytes.Value);
-                                TxtStatus.Text = $"Скачивание Java {requiredVersion}... {progress}%";
+                                TxtStatus.Text = Services.Localization.Format("Status_JavaDownloadingProgress", requiredVersion, progress);
                             }
                         }
                     }
@@ -1968,13 +2645,14 @@ public partial class MainWindow : Window
                             "adoptium-jdk", expectedSha256, zipPath,
                             pkg?["size"]?.ToObject<long>() ?? 0))
                     {
-                        TxtStatus.Text = "Java: файл не прошёл проверку SHA-256";
-                        return "java";
+                        TxtStatus.Text = Services.Localization.Get("Status_JavaShaFail");
+                        return FallbackSystemJava();
                     }
                 }
 
                 // Распаковываем
-                TxtStatus.Text = $"Распаковка Java {requiredVersion}...";
+                ct.ThrowIfCancellationRequested();
+                TxtStatus.Text = Services.Localization.Format("Status_JavaExtracting", requiredVersion);
                 System.IO.Compression.ZipFile.ExtractToDirectory(zipPath, extractDir);
 
                 // Удаляем архив
@@ -1985,17 +2663,28 @@ public partial class MainWindow : Window
             string javaExe = Directory.GetFiles(extractDir, "java.exe", SearchOption.AllDirectories).FirstOrDefault() ?? "";
             if (!string.IsNullOrEmpty(javaExe))
             {
-                TxtStatus.Text = $"Java {requiredVersion} установлена!";
+                TxtStatus.Text = Services.Localization.Format("Status_JavaInstalled", requiredVersion);
                 return javaExe;
             }
         }
+        catch (OperationCanceledException) { throw; } // «ОТМЕНА» — не превращаем в «Ошибка»
         catch (Exception ex)
         {
-            TxtStatus.Text = $"Ошибка скачивания Java: {ex.Message}";
+            TxtStatus.Text = Services.Localization.Format("Status_JavaDownloadError", ex.Message);
         }
 
-        return "java"; // Фоллбэк
+        return FallbackSystemJava();
     }
+
+    /// <summary>
+    /// F: честный фоллбэк <see cref="EnsureJavaAvailable"/>. Раньше здесь безусловно
+    /// возвращался "java", а GetJavaVersion при ошибке врал 8 — игрок получал варнинг
+    /// «у вас Java 8» вместо реальной причины. Теперь: java из PATH отдаётся только если
+    /// она реально запускается (несовпадение версии потом честно покажет проверка
+    /// в LaunchGame), иначе "" — LaunchGame сообщит конкретную ошибку.
+    /// </summary>
+    private string FallbackSystemJava()
+        => GetJavaVersion("java") > 0 ? "java" : "";
 
     /// <summary>Ищет Java нужной версии в стандартных папках</summary>
     private string FindJavaWithVersion(int requiredVersion)
@@ -2025,41 +2714,189 @@ public partial class MainWindow : Window
         return "";
     }
 
-    private async Task InstallForge(string mcVersion)
+    private async Task InstallForge(string mcVersion, CancellationToken ct = default)
     {
-        TxtStatus.Text = $"Установка Forge для {mcVersion}... (это может занять несколько минут)";
+        TxtStatus.Text = Services.Localization.Format("Status_ForgeInstalling", mcVersion);
         try
         {
-            // CmlLib автоматически скачивает и запускает официальный Forge-установщик
+            // CmlLib автоматически скачивает и запускает официальный Forge-установщик.
+            // ВАЖНО: у ForgeInstaller.Install нет CancellationToken (проверено по API пакета),
+            // поэтому отмена возможна только до и после этого вызова.
+            ct.ThrowIfCancellationRequested();
             var forgeInstaller = new ForgeInstaller(_launcher);
             var versionName = await forgeInstaller.Install(mcVersion);
-            TxtStatus.Text = $"Forge {versionName} установлен!";
+            ct.ThrowIfCancellationRequested();
+            TxtStatus.Text = Services.Localization.Format("Status_ForgeInstalled", versionName);
         }
+        catch (OperationCanceledException) { throw; } // «ОТМЕНА» — не превращаем в «Ошибка»
         catch (Exception ex)
         {
-            throw new Exception($"Ошибка при установке Forge: {ex.Message}");
+            throw new Exception(Services.Localization.Format("Exc_ForgeInstall", ex.Message));
         }
     }
 
 
 
+    /// <summary>Путь к файлу лога текущего запуска игры (см. CreateGameLog).</summary>
+    private string? _gameLogPath;
+
+    /// <summary>
+    /// Создаёт файл лога игры: %LOCALAPPDATA%\KVANTLauncher\logs\game_&lt;версия&gt;_&lt;дата&gt;.log.
+    /// Раньше stdout/stderr игры держались только в StringBuilder в памяти — после вылета
+    /// можно было увидеть лишь хвост на 500 символов, а постmortem-диагностика была невозможна.
+    /// </summary>
+    private string CreateGameLog(string versionName)
+    {
+        string dir = System.IO.Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "KVANTLauncher", "logs");
+        Directory.CreateDirectory(dir);
+
+        CleanupOldGameLogs(dir);
+
+        char[] invalid = System.IO.Path.GetInvalidFileNameChars();
+        string safe = new string(versionName.Select(c => invalid.Contains(c) ? '_' : c).ToArray());
+
+        _gameLogPath = System.IO.Path.Combine(dir, $"game_{safe}_{DateTime.Now:yyyyMMdd_HHmmss}.log");
+        return _gameLogPath;
+    }
+
+    /// <summary>История логов не должна расти бесконечно: оставляем 30 свежих файлов.</summary>
+    private static void CleanupOldGameLogs(string dir)
+    {
+        try
+        {
+            var files = new DirectoryInfo(dir).GetFiles("game_*.log")
+                .OrderByDescending(f => f.LastWriteTimeUtc)
+                .Skip(30);
+            foreach (var f in files) f.Delete();
+        }
+        catch { /* чистка истории — не критично */ }
+    }
+
+    /// <summary>
+    /// Дописывает строку консоли в буфер анализа с ограничением размера:
+    /// раньше StringBuilder рос неограниченно (весь stdout долгой сессии в памяти).
+    /// Полный текст всегда остаётся в лог-файле.
+    /// </summary>
+    private static void AppendGameOutput(StringBuilder buffer, string line)
+    {
+        const int MaxChars = 256 * 1024;
+        lock (buffer)
+        {
+            buffer.AppendLine(line);
+            if (buffer.Length > MaxChars)
+                buffer.Remove(0, buffer.Length - MaxChars / 2);
+        }
+    }
+
+    /// <summary>Открывает файл ассоциированной программой (лог .log — обычно Блокнот).</summary>
+    private static void OpenFileInExplorer(string path)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        }
+        catch (Exception ex) { Services.LauncherLog.Error($"Не удалось открыть файл \"{path}\"", ex); }
+    }
+
+    /// <summary>
+    /// Диалог вылета игры: без markdown-звёздочек (MessageBox показывает их буквально)
+    /// и с кнопкой «Открыть лог», которая запускает полный лог запуска.
+    /// </summary>
+    private void ShowCrashDialog(string title, string message, string? logPath)
+    {
+        var win = new Window
+        {
+            Title = title,
+            Width = 660,
+            Height = 460,
+            WindowStartupLocation = WindowStartupLocation.CenterScreen,
+            Background = new SolidColorBrush(Color.FromRgb(24, 24, 27)),
+            ResizeMode = ResizeMode.NoResize
+        };
+
+        var root = new DockPanel { Margin = new Thickness(16) };
+
+        var buttons = new StackPanel
+        {
+            Orientation = System.Windows.Controls.Orientation.Horizontal,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
+            Margin = new Thickness(0, 12, 0, 0)
+        };
+        DockPanel.SetDock(buttons, Dock.Bottom);
+
+        var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        scroll.Content = new TextBlock
+        {
+            Text = message,
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = Brushes.White,
+            FontSize = 13
+        };
+
+        root.Children.Add(buttons);
+        root.Children.Add(scroll);
+
+        bool hasLog = !string.IsNullOrEmpty(logPath) && File.Exists(logPath);
+
+        var btnCopy = new System.Windows.Controls.Button { Content = Services.Localization.Get("Btn_Copy"), Width = 130, Height = 32, Margin = new Thickness(0, 0, 8, 0) };
+        btnCopy.Click += (_, _) =>
+        {
+            try { System.Windows.Clipboard.SetText(message); } catch { /* буфер может быть занят */ }
+            btnCopy.Content = "✓";
+            _ = Task.Run(async () => { await Task.Delay(1200); Dispatcher.Invoke(() => btnCopy.Content = Services.Localization.Get("Btn_Copy")); });
+        };
+        buttons.Children.Add(btnCopy);
+
+        if (hasLog)
+        {
+            var btnLog = new System.Windows.Controls.Button
+            {
+                Content = Services.Localization.Get("Btn_OpenLog"),
+                Width = 130,
+                Height = 32,
+                Margin = new Thickness(0, 0, 8, 0)
+            };
+            string path = logPath!;
+            btnLog.Click += (_, _) => OpenFileInExplorer(path);
+            buttons.Children.Add(btnLog);
+        }
+
+        var btnClose = new System.Windows.Controls.Button { Content = Services.Localization.Get("Btn_Close"), Width = 110, Height = 32 };
+        btnClose.Click += (_, _) => win.Close();
+        buttons.Children.Add(btnClose);
+
+        win.Content = root;
+        win.ShowDialog();
+    }
+
     private async Task LaunchGame(string nickname, string versionName, CancellationToken cancellationToken = default)
     {
+        // A1: не даём «тихо» запустить офлайн-сессию под видом лицензионной.
+        // Раньше при _session == null здесь без спроса создавалась offline-сессия.
+        if (_currentAuthType == "Microsoft" && _session == null)
+        {
+            MessageBox.Show(
+                Services.Localization.Get("Msg_MsNotAuthorized"),
+                Services.Localization.Get("Msg_LoginRequiredTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            TxtStatus.Text = Services.Localization.Get("Status_ReloginMicrosoft");
+            return;
+        }
+
         var session = _session ?? MSession.CreateOfflineSession(nickname);
         int selectedRAM = (int)SliderRAM.Value;
         
-        // Убеждаемся, что инжектор для скинов загружен (если не Microsoft)
+        // Инжектор скинов для не-Microsoft аккаунтов: ровно ОДИН вызов — ниже, перед
+        // проверкой наличия jar (здесь раньше был второй вызов — лишний сетевой запрос).
         if (_currentAuthType != "Microsoft")
-        {
-            TxtStatus.Text = "Проверка системы скинов...";
-            await EnsureAuthlibInjector();
-        }
+            TxtStatus.Text = Services.Localization.Get("Status_SkinSystemCheck");
 
         // ПЫТАЕМСЯ ПОЛУЧИТЬ РЕАЛЬНЫЙ UUID ОТ ELY.BY (Для скинов в мультиплеере)
         if (_currentAuthType == "Offline" || _currentAuthType == "ElyBy")
         {
-            TxtStatus.Text = "Синхронизация профиля...";
-            string realUuid = await GetElyByUuid(nickname);
+            TxtStatus.Text = Services.Localization.Get("Status_ProfileSync");
+            string realUuid = await GetElyByUuid(nickname, cancellationToken);
             if (!string.IsNullOrEmpty(realUuid) && realUuid.Length >= 32)
             {
                 // Minecraft ожидает UUID с дефисами. Если их нет - добавим.
@@ -2070,29 +2907,26 @@ public partial class MainWindow : Window
             }
         }
 
-        // ХАК: Принудительно ставим тип "msa" через Reflection
+        // Тип сессии: для 1.16.5+ нужен "msa", иначе игра ругается на чат/скины.
+        // Раньше это делалось через Reflection с молчаливым catch — свойства MSession
+        // обычные (set), поэтому присваиваем напрямую, а ошибки — в лог.
         try
         {
-            var type = session.GetType();
-            var userTypeProp = type.GetProperty("UserType");
-            if (userTypeProp != null) userTypeProp.SetValue(session, "msa");
-            
+            session.UserType = "msa";
             // Ставим XUID только если его нет, чтобы не перетереть реальный (если есть)
-            var xuidProp = type.GetProperty("Xuid");
-            if (xuidProp != null && string.IsNullOrEmpty(session.Xuid)) 
-                xuidProp.SetValue(session, "1234567890");
+            if (string.IsNullOrEmpty(session.Xuid)) session.Xuid = "1234567890";
         }
-        catch { /* Если свойств нет, игра попробует использовать JVM-флаги */ }
+        catch (Exception ex) { LogError("Не удалось выставить UserType/Xuid сессии", ex); }
 
-        // Убеждаемся, что инжектор для скинов загружен (если не Microsoft)
+        // Убеждаемся, что инжектор для скинов загружен (если не Microsoft) — единственный вызов
         if (_currentAuthType != "Microsoft")
         {
-            await EnsureAuthlibInjector();
+            await EnsureAuthlibInjector(cancellationToken);
         
             string injectorPath = System.IO.Path.Combine(_path.BasePath, "authlib-injector.jar");
             if (!System.IO.File.Exists(injectorPath))
             {
-                 MessageBox.Show("Критическая ошибка: Не удалось загрузить систему скинов. Проверьте интернет или антивирус.", "Ошибка KVANT");
+                 MessageBox.Show(Services.Localization.Get("Msg_SkinSystemCritical"), Services.Localization.Get("Msg_KvantErrorTitle"));
                  BtnPlay.IsEnabled = true;
                  return;
             }
@@ -2108,21 +2942,41 @@ public partial class MainWindow : Window
         var mcVersion = await _launcher.GetVersionAsync(versionName);
 
         // Определяем какая Java нужна и скачиваем если нужно
-        int requiredJava = GetRequiredJavaVersion(versionName);
-        string javaPath = await EnsureJavaAvailable(requiredJava);
+        int requiredJava = Services.JavaRequirements.GetRequiredJavaVersion(versionName);
+        string javaPath = await EnsureJavaAvailable(requiredJava, cancellationToken);
+
+        // F: пустой путь = ни установленной нужной Java, ни скачать не удалось.
+        // Раньше подставлялся "java" и игрок видел варнинг «у вас Java 8» — теперь
+        // честная ошибка с причиной.
+        if (string.IsNullOrEmpty(javaPath))
+        {
+            TxtStatus.Text = Services.Localization.Format("Status_JavaNotFound", requiredJava);
+            MessageBox.Show(
+                Services.Localization.Format("Msg_JavaNotFound", requiredJava),
+                Services.Localization.Get("Msg_JavaNotFoundTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
         launchOption.JavaPath = javaPath;
 
         // ПРОВЕРКА JAVA
         int javaVer = GetJavaVersion(javaPath);
 
-        if (javaVer < requiredJava)
+        if (javaVer == 0)
+        {
+            // Путь есть, но java по нему не запускается — честно сообщаем, без «Java 0»
+            var res = MessageBox.Show(
+                Services.Localization.Format("Msg_JavaPathInvalid", javaPath, versionName, requiredJava),
+                Services.Localization.Get("Msg_JavaPathInvalidTitle"),
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning);
+
+            if (res == MessageBoxResult.No) return;
+        }
+        else if (javaVer < requiredJava)
         {
             var res = MessageBox.Show(
-                $"Minecraft {versionName} требует Java {requiredJava}.\n" +
-                $"У вас обнаружена Java {javaVer}.\n\n" +
-                $"Авто-скачивание не удалось. Установите Java {requiredJava} вручную.\n" +
-                $"Продолжить запуск на свой страх и риск?",
-                "Неподходящая версия Java",
+                Services.Localization.Format("Msg_JavaVersionMismatch", versionName, requiredJava, javaVer),
+                Services.Localization.Get("Msg_JavaVersionMismatchTitle"),
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Warning);
             
@@ -2132,19 +2986,37 @@ public partial class MainWindow : Window
         // Устанавливаем JVM аргументы с учетом найденной версии Java
         launchOption.ExtraJvmArguments = GetJvmArguments(selectedRAM, javaVer);
 
+        // Лог игры: пишем в файл на все попытки запуска (см. CreateGameLog)
+        string gameLogPath = CreateGameLog(versionName);
+        using var gameLogWriter = new StreamWriter(gameLogPath, append: false, Encoding.UTF8) { AutoFlush = true };
+
+        // F: очистка кэша скинов — один раз на запуск, а не на каждую попытку в цикле ниже
+        ClearMinecraftCache();
+
         while (_restartCount < 5)
         {
-            TxtStatus.Text = "Подготовка файлов...";
-            await _launcher.InstallAsync(versionName, cancellationToken: cancellationToken);
+            TxtStatus.Text = Services.Localization.Get("Status_PreparingFiles");
+            // B-блок (FastLaunch): чекбокс «пропускать проверку целостности» реально работает.
+            // Пропускаем ТОЛЬКО когда профиль версии уже на диске: без него запускать нечего.
+            if (!ShouldSkipIntegrityCheck(versionName))
+                await _launcher.InstallAsync(versionName, cancellationToken: cancellationToken);
+            else
+                TxtStatus.Text = Services.Localization.Get("Status_FastLaunchSkipped");
 
             // УЛЬТИМАТИВНЫЙ ФИКС СКИНОВ: Устанавливаем и настраиваем CustomSkinLoader для модов
-            await EnsureCustomSkinLoader(versionName);
+            await EnsureCustomSkinLoader(versionName, cancellationToken);
+
+            // B-блок: возврат PatchVersionJsonForthlib (раньше вызов был удалён, потому что
+            // он конфликтовал с authlib-injector: агент сам перенаправляет запросы, а JSON
+            // подменял их ещё и жёстко — двойной редирект ломал скины).
+            // Теперь метод вызывается ТОЛЬКО когда агент не ставится: без него в version.json
+            // остаются mojang-URL и Ely.by не аутентифицируется вовсе — тут он и нужен.
+            bool agentWillRun = (_currentAuthType == "ElyBy" || _currentAuthType == "Offline")
+                                && System.IO.File.Exists(System.IO.Path.Combine(_path.BasePath, "authlib-injector.jar"));
+            if (!agentWillRun)
+                PatchVersionJsonForthlib(versionName);
             
-            // "ЖЁСТКИЙ РЕЖИМ": Очистка кэша (чтобы старые скины Стива не висели)
-            ClearMinecraftCache();
-            // PatchVersionJsonForthlib(versionName); // УДАЛЕНО: Это мешает работе authlib-injector
-            
-            TxtStatus.Text = "Запуск Minecraft...";
+            TxtStatus.Text = Services.Localization.Get("Status_LaunchingMinecraft");
             var process = await _launcher.CreateProcessAsync(versionName, launchOption);
             
             process.StartInfo.UseShellExecute = false;
@@ -2152,15 +3024,26 @@ public partial class MainWindow : Window
             process.StartInfo.RedirectStandardOutput = true;
             process.StartInfo.CreateNoWindow = true;
 
+            // stdout/stderr идут и в память (для watchdog/анализа), и в лог-файл
             StringBuilder gameOutput = new StringBuilder();
-            process.OutputDataReceived += (s, e) => { if (e.Data != null) gameOutput.AppendLine(e.Data); };
-            process.ErrorDataReceived += (s, e) => { if (e.Data != null) gameOutput.AppendLine(e.Data); };
+            process.OutputDataReceived += (s, e) =>
+            {
+                if (e.Data == null) return;
+                AppendGameOutput(gameOutput, e.Data);
+                try { gameLogWriter.WriteLine(e.Data); } catch { /* файл мог быть закрыт */ }
+            };
+            process.ErrorDataReceived += (s, e) =>
+            {
+                if (e.Data == null) return;
+                AppendGameOutput(gameOutput, e.Data);
+                try { gameLogWriter.WriteLine(e.Data); } catch { /* файл мог быть закрыт */ }
+            };
 
             process.Start();
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
 
-            TxtStatus.Text = "Игра запущена!";
+            TxtStatus.Text = Services.Localization.Get("Status_GameRunning");
             bool killedByWatchdog = false;
 
             // WATCHDOG: Мгновенно убиваем процесс при обнаружении критической ошибки Fabric
@@ -2168,7 +3051,8 @@ public partial class MainWindow : Window
             {
                 while (!process.HasExited)
                 {
-                    string output = gameOutput.ToString();
+                    string output;
+                    lock (gameOutput) output = gameOutput.ToString();
                     if (output.Contains("Incompatible mods found!") || 
                         output.Contains("requires version") && output.Contains("which is missing!"))
                     {
@@ -2191,31 +3075,31 @@ public partial class MainWindow : Window
             // Если вышли без ошибок — цикл окончен
             if (process.ExitCode == 0 && !killedByWatchdog) 
             {
-                TxtStatus.Text = "Игра закрыта";
+                TxtStatus.Text = Services.Localization.Get("Status_GameClosed");
                 break;
             }
 
             // АНАЛИЗ И ИСПРАВЛЕНИЕ
             var issues = GetLogAnalysis();
-            string fullOutput = gameOutput.ToString();
+            string fullOutput;
+            lock (gameOutput) fullOutput = gameOutput.ToString();
             
             var consoleDepMatch = System.Text.RegularExpressions.Regex.Matches(fullOutput, @"requires (?:version )?([^ ]+) or later of ([^, ]+)|requires ([^ ]+) \(([^)]+)\), which is missing!", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             foreach (System.Text.RegularExpressions.Match m in consoleDepMatch)
             {
                 string ver = m.Groups[1].Success ? m.Groups[1].Value : m.Groups[4].Value;
                 string mId = m.Groups[2].Success ? m.Groups[2].Value : m.Groups[3].Value;
-                issues.Add($"📥 Для запуска игры вам нужно вручную скачать и установить мод **{mId}** (версия {ver} или новее).");
+                issues.Add(Services.Localization.Format("Issue_ModDependency", mId, ver));
             }
 
             if (issues.Count > 0)
             {
                 _restartCount++;
                 string summary = string.Join("\n", issues.Distinct());
-                TxtStatus.Text = $"Авто-исправление: Попытка {_restartCount}/5...";
+                TxtStatus.Text = Services.Localization.Format("Status_AutofixAttempt", _restartCount);
 
-                // Если есть только информация о нехватке модов (без авто-отключений), то просто показываем список и прерываемся
-                bool onlyMissing = issues.All(i => i.Contains("нужно вручную скачать"));
-                bool hasFixes = summary.Contains("отключен") || summary.Contains("дубликат");
+                // Флаг «что-то отключили» — из анализа, без поиска по локализованным строкам
+                bool hasFixes = _logAnalysisMadeFixes;
 
                 if (hasFixes)
                 {
@@ -2226,7 +3110,7 @@ public partial class MainWindow : Window
                 else
                 {
                     // Если только нехватка модов — показываем список и останавливаем цикл
-                    MessageBox.Show($"Для запуска игры требуется ваше вмешательство:\n\n{summary}", "Требуется установка модов", MessageBoxButton.OK, MessageBoxImage.Information);
+                    MessageBox.Show(Services.Localization.Format("Msg_ManualInstallRequired", summary), Services.Localization.Get("Msg_ModInstallTitle"), MessageBoxButton.OK, MessageBoxImage.Information);
                     break;
                 }
             }
@@ -2234,7 +3118,10 @@ public partial class MainWindow : Window
             {
                 // Если ошибок не найдено, выводим сырой лог ошибки из консоли
                 string lastLines = fullOutput.Length > 500 ? "..." + fullOutput.Substring(fullOutput.Length - 500) : fullOutput;
-                MessageBox.Show($"Игра закрылась с кодом {process.ExitCode}.\nЛоги не содержат известных ошибок.\n\n**ПОСЛЕДНИЕ СТРОКИ КОНСОЛИ:**\n{lastLines}", "Критический вылет");
+                TxtStatus.Text = Services.Localization.Format("Status_GameExitCode", process.ExitCode, gameLogPath);
+                ShowCrashDialog(Services.Localization.Get("Msg_CrashExitCodeTitle"),
+                    Services.Localization.Format("Msg_CrashExitCode", process.ExitCode, lastLines),
+                    gameLogPath);
                 break;
             }
         }
@@ -2242,23 +3129,46 @@ public partial class MainWindow : Window
         if (_restartCount >= 5)
         {
             var finalIssues = GetLogAnalysis();
-            string report = finalIssues.Count > 0 ? string.Join("\n", finalIssues) : "Неизвестная ошибка (проверьте новейшие моды).";
-            MessageBox.Show($"Тут мои полномочия всё...\nИгра не запустилась даже после 5 попыток исправления.\n\n**ФИНАЛЬНЫЙ ОТЧЕТ:**\n{report}", "Предел попыток", MessageBoxButton.OK, MessageBoxImage.Stop);
+            string report = finalIssues.Count > 0 ? string.Join("\n", finalIssues) : Services.Localization.Get("Msg_UnknownError");
+            ShowCrashDialog(Services.Localization.Get("Msg_AttemptsExhaustedTitle"),
+                Services.Localization.Format("Msg_AttemptsExhausted", report),
+                gameLogPath);
             _restartCount = 0;
         }
 
         int behavior = 0;
         Dispatcher.Invoke(() => behavior = ComboLauncherBehavior.SelectedIndex);
-        if (behavior == 0) Application.Current.Shutdown();
+        if (behavior == 0)
+        {
+            Application.Current.Shutdown();
+        }
+        else if (behavior == 1)
+        {
+            // B-блок: пункт «Свернуть в трей» раньше не делал ничего (MinimizeToTray
+            // был мёртвым кодом) — теперь лаунчер честно сворачивается и ждёт в трее.
+            Dispatcher.Invoke(MinimizeToTray);
+        }
+        // behavior == 2 — «Ничего не делать»: окно остаётся на месте
     }
 
+    /// <summary>
+    /// Сворачивает лаунчер в трей: иконка с контекстным меню (Открыть / Выход).
+    /// Повторное сворачивание не плодит дубли иконок.
+    /// </summary>
     private void MinimizeToTray()
     {
-        // Создаем иконку в трее
+        if (_trayIcon != null)
+        {
+            // Уже в трее — просто показываем уведомление (окно могли скрыть иначе)
+            _trayIcon.Visible = true;
+            this.Hide();
+            return;
+        }
+
         _trayIcon = new NotifyIcon
         {
             Visible = true,
-            Text = "KVANT Launcher - Игра запущена"
+            Text = Services.Localization.Get("Tray_Minimized")
         };
 
         // Тщательно загружаем иконку
@@ -2272,7 +3182,7 @@ public partial class MainWindow : Window
                 using (var stream = info.Stream)
                 using (var bitmap = new System.Drawing.Bitmap(stream))
                 {
-                    _trayIcon.Icon = System.Drawing.Icon.FromHandle(bitmap.GetHicon());
+                    _trayIcon.Icon = IconFromBitmap(bitmap);
                 }
             }
             // 2. Пытаемся из файла на диске (строго по пути установки)
@@ -2290,7 +3200,7 @@ public partial class MainWindow : Window
                 {
                     using (var bitmap = new System.Drawing.Bitmap(iconPath))
                     {
-                        _trayIcon.Icon = System.Drawing.Icon.FromHandle(bitmap.GetHicon());
+                        _trayIcon.Icon = IconFromBitmap(bitmap);
                     }
                 }
                 else
@@ -2303,12 +3213,41 @@ public partial class MainWindow : Window
         {
             _trayIcon.Icon = System.Drawing.SystemIcons.Application;
         }
-        
+
         _trayIcon.DoubleClick += (s, e) => RestoreFromTray();
-        
+
+        // Контекстное меню: иначе из трея невозможно и выйти, и вернуться
+        var menu = new ContextMenuStrip();
+        menu.Items.Add(Services.Localization.Get("Tray_Open"), null, (s, e) => RestoreFromTray());
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(Services.Localization.Get("Tray_Exit"), null, (s, e) => ExitFromTray());
+        _trayIcon.ContextMenuStrip = menu;
+
         // Скрываем окно
         this.Hide();
     }
+
+    /// <summary>
+    /// Иконка из битмапа без утечки HICON: FromHandle владеет handle'ом битмапа,
+    /// поэтому делаем копию (Clone) и освобождаем оригинал через DestroyIcon.
+    /// </summary>
+    private static System.Drawing.Icon IconFromBitmap(System.Drawing.Bitmap bitmap)
+    {
+        IntPtr hIcon = IntPtr.Zero;
+        try
+        {
+            hIcon = bitmap.GetHicon();
+            using var tmp = System.Drawing.Icon.FromHandle(hIcon);
+            return (System.Drawing.Icon)tmp.Clone();
+        }
+        finally
+        {
+            if (hIcon != IntPtr.Zero) DestroyIcon(hIcon);
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    private static extern bool DestroyIcon(IntPtr hIcon);
 
     private void RestoreFromTray()
     {
@@ -2316,26 +3255,44 @@ public partial class MainWindow : Window
         this.Show();
         this.WindowState = WindowState.Normal;
         this.Activate();
-        
-        // Удаляем иконку из трея
-        if (_trayIcon != null)
-        {
-            _trayIcon.Visible = false;
-            _trayIcon.Dispose();
-            _trayIcon = null;
-        }
+
+        DisposeTrayIcon();
     }
 
+    /// <summary>Выход из трея: снимаем иконку и полностью закрываем приложение.</summary>
+    private void ExitFromTray()
+    {
+        DisposeTrayIcon();
+        SaveSettings();
+        Application.Current.Shutdown();
+    }
+
+    /// <summary>Убирает иконку из трея (восстановление окна, закрытие приложения).</summary>
+    private void DisposeTrayIcon()
+    {
+        if (_trayIcon == null) return;
+        _trayIcon.Visible = false;
+        _trayIcon.Dispose();
+        _trayIcon = null;
+    }
+
+    /// <summary>
+    /// Разбор версии вида «v1.2.0 Alpha», «1.2.0-alpha», «1.2», «1.2.0.3».
+    /// Нечисловая часть считается пре-релизным тегом (пусто = стабильный релиз).
+    /// </summary>
     private async Task CheckForUpdates()
     {
         try
         {
-            using var client = new System.Net.Http.HttpClient();
             // Запрашиваем JSON с вашего хостинга (например, GitHub)
-            var response = await client.GetStringAsync(UpdateInfoUrl);
+            var response = await Services.Http.GetStringAsync(UpdateInfoUrl);
             var updateInfo = JsonConvert.DeserializeObject<UpdateData>(response);
 
-            if (updateInfo != null && updateInfo.Version != CurrentVersion)
+            // Сравнение версий по semver с нормализацией формата:
+            // раньше было строковое неравенство ("1.2.0 Alpha" != "1.2.0-alpha" != "1.2.0"),
+            // любое расхождение формата давало ложное «доступно обновление» (и цикл, если
+            // манифест не обновился). Обновление предлагаем только при РЕАЛЬНО новой версии.
+            if (updateInfo != null && Services.SemVer.IsNewer(updateInfo.Version, CurrentVersion))
             {
                 // Обновление выполняется только по HTTPS — иначе отказ
                 if (string.IsNullOrEmpty(updateInfo.DownloadUrl) ||
@@ -2347,8 +3304,8 @@ public partial class MainWindow : Window
                 }
 
                 var result = MessageBox.Show(
-                    $"Доступна новая версия: {updateInfo.Version}\n\nЧто нового:\n{updateInfo.Changelog}\n\nОбновить сейчас?",
-                    "Обновление KVANT Launcher",
+                    Services.Localization.Format("Msg_UpdateAvailable", updateInfo.Version, updateInfo.Changelog),
+                    Services.Localization.Get("Msg_UpdateTitle"),
                     MessageBoxButton.YesNo,
                     MessageBoxImage.Information);
 
@@ -2360,10 +3317,11 @@ public partial class MainWindow : Window
                         Directory.Delete(tempDir, true);
                     Directory.CreateDirectory(tempDir);
 
-                    TxtStatus.Text = "Скачивание обновления...";
-                    using (var downloadClient = new System.Net.Http.HttpClient())
+                    TxtStatus.Text = Services.Localization.Get("Status_DownloadingUpdate");
+                    using (var downloadResponse = await Services.Http.GetAsync(
+                        updateInfo.DownloadUrl, System.Net.Http.HttpCompletionOption.ResponseHeadersRead,
+                        timeout: TimeSpan.FromMinutes(30)))
                     {
-                        var downloadResponse = await downloadClient.GetAsync(updateInfo.DownloadUrl, System.Net.Http.HttpCompletionOption.ResponseHeadersRead);
                         downloadResponse.EnsureSuccessStatusCode();
 
                         long? totalBytes = downloadResponse.Content.Headers.ContentLength;
@@ -2380,7 +3338,7 @@ public partial class MainWindow : Window
                                 if (totalBytes > 0)
                                 {
                                     int progress = (int)(downloaded * 100 / totalBytes.Value);
-                                    TxtStatus.Text = $"Скачивание обновления... {progress}%";
+                                    TxtStatus.Text = Services.Localization.Format("Status_UpdateProgress", progress);
                                 }
                             }
                         }
@@ -2396,11 +3354,10 @@ public partial class MainWindow : Window
                             "self-update", updateInfo.Sha256.Trim(), setupPath);
                         if (!approved)
                         {
-                            TxtStatus.Text = "Обновление отклонено: SHA-256 не совпал";
+                            TxtStatus.Text = Services.Localization.Get("Status_UpdateShaMismatch");
                             MessageBox.Show(
-                                "Установщик обновления не прошёл проверку SHA-256 и удалён.\n\n" +
-                                "Подробности: logs/launcher_errors.log",
-                                "Проверка обновления", MessageBoxButton.OK, MessageBoxImage.Error);
+                                Services.Localization.Get("Msg_UpdateShaFailed"),
+                                Services.Localization.Get("Msg_UpdateCheckTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
                             return;
                         }
                     }
@@ -2410,30 +3367,37 @@ public partial class MainWindow : Window
                         Services.DownloadVerifier.Log(
                             $"UPDATE: в update_info.json нет SHA-256 для {updateInfo.Version} — требуется явное подтверждение");
                         approved = MessageBox.Show(
-                            "В манифесте обновления не опубликована контрольная сумма.\n" +
-                            "Установить без проверки SHA-256?",
-                            "Проверка обновления",
+                            Services.Localization.Get("Msg_UpdateNoSha"),
+                            Services.Localization.Get("Msg_UpdateCheckTitle"),
                             MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
                         if (!approved) return;
                     }
 
-                    // Запускаем установку
-                    TxtStatus.Text = "Запуск установщика обновления...";
-                    Process.Start(new ProcessStartInfo
+                    // Запускаем установку: /SILENT — без мусорного диалога Inno поверх,
+                    // /CLOSEAPPLICATIONS — установщик сам закроет блокирующие файлы
+                    var installer = Process.Start(new ProcessStartInfo
                     {
                         FileName = setupPath,
+                        Arguments = "/SILENT /CLOSEAPPLICATIONS /SP-",
                         UseShellExecute = true
                     });
 
-                    // Закрываем текущий лаунчер после запуска обновления
+                    if (installer == null)
+                    {
+                        TxtStatus.Text = Services.Localization.Get("Status_UpdateInstallerFailed");
+                        return;
+                    }
+
+                    Services.DownloadVerifier.Log($"UPDATE: установщик запущен ({setupPath}), лаунчер закрывается");
+                    // Закрываем текущий лаунчер, чтобы установщик заменил файлы
                     Application.Current.Shutdown();
                 }
             }
         }
         catch (Exception ex)
         {
-            Console.WriteLine("[UPDATE ERROR] " + ex.Message);
-            TxtStatus.Text = "Ошибка проверки обновлений";
+            LogError("Ошибка проверки обновлений", ex);
+            TxtStatus.Text = Services.Localization.Get("Status_UpdateCheckError");
         }
     }
     private bool IsFabricVersion(string version)
@@ -2449,6 +3413,12 @@ public partial class MainWindow : Window
         return _availableNeoForgeVersions.Contains(version);
     }
 
+    // Quilt: официальный список поддерживаемых версий игры — Quilt Meta
+    private bool IsQuiltVersion(string version)
+    {
+        return _availableQuiltVersions.Contains(version);
+    }
+
     // OptiFine: поддерживает 1.8 - 1.21
     private bool IsOptiFineVersion(string version)
     {
@@ -2458,17 +3428,17 @@ public partial class MainWindow : Window
 
     private async Task FetchModListsAsync()
     {
-        TxtStatus.Text = "Подключение к API модов...";
+        TxtStatus.Text = Services.Localization.Get("Status_ModApiConnecting");
         try
         {
-            using var client = new HttpClient();
-            client.DefaultRequestHeaders.UserAgent.Add(new System.Net.Http.Headers.ProductInfoHeaderValue("KVANTLauncher", "1.1"));
-            client.Timeout = TimeSpan.FromSeconds(15);
+            // Общий клиент: KVANTLauncher/1.1, таймаут 15 с на каждый запрос модов
+            const string ua = "KVANTLauncher/1.1";
+            var apiTimeout = TimeSpan.FromSeconds(15);
 
             // 1. OptiFine (BMCLAPI)
             try
             {
-                var optiResp = await client.GetStringAsync("https://bmclapi2.bangbang93.com/optifine/metadata");
+                var optiResp = await Services.Http.GetStringAsync("https://bmclapi2.bangbang93.com/optifine/metadata", ua, apiTimeout);
                 var optiArray = JsonConvert.DeserializeObject<Newtonsoft.Json.Linq.JArray>(optiResp);
                 if (optiArray != null)
                 {
@@ -2486,7 +3456,7 @@ public partial class MainWindow : Window
             {
                 _availableNeoForgeVersions.Add("1.20.1"); // Стабильный форк
                 string neoApi = "https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge";
-                var neoResp = await client.GetStringAsync(neoApi);
+                var neoResp = await Services.Http.GetStringAsync(neoApi, ua, apiTimeout);
                 var neoData = JsonConvert.DeserializeObject<Newtonsoft.Json.Linq.JObject>(neoResp);
                 var versions = neoData?["versions"]?.ToObject<List<string>>();
                 if (versions != null)
@@ -2508,7 +3478,7 @@ public partial class MainWindow : Window
             // 3. Fabric (Meta Meta API)
             try
             {
-                var fabricResp = await client.GetStringAsync("https://meta.fabricmc.net/v2/versions/game");
+                var fabricResp = await Services.Http.GetStringAsync("https://meta.fabricmc.net/v2/versions/game", ua, apiTimeout);
                 var fabricArray = JsonConvert.DeserializeObject<Newtonsoft.Json.Linq.JArray>(fabricResp);
                 if (fabricArray != null)
                 {
@@ -2524,6 +3494,33 @@ public partial class MainWindow : Window
             }
             catch { LogError("Необработанное исключение в блоке try"); }
 
+            // 4. Quilt (Quilt Meta API, зеркало BMCLAPI — как фоллбэк при недоступности)
+            foreach (var quiltUrl in new[]
+                     {
+                         "https://meta.quiltmc.org/v3/versions/game",
+                         "https://bmclapi2.bangbang93.com/quilt-meta/v3/versions/game"
+                     })
+            {
+                if (_availableQuiltVersions.Count > 0) break; // основной источник уже ответил
+                try
+                {
+                    var quiltResp = await Services.Http.GetStringAsync(quiltUrl, ua, apiTimeout);
+                    var quiltArray = JsonConvert.DeserializeObject<Newtonsoft.Json.Linq.JArray>(quiltResp);
+                    if (quiltArray != null)
+                    {
+                        foreach (var item in quiltArray)
+                        {
+                            if (item["stable"]?.ToObject<bool>() == true)
+                            {
+                                string? mcVer = item["version"]?.ToString();
+                                if (!string.IsNullOrEmpty(mcVer)) _availableQuiltVersions.Add(mcVer);
+                            }
+                        }
+                    }
+                }
+                catch { LogError($"Quilt Meta недоступен ({quiltUrl}) — пробуем следующий источник"); }
+            }
+
             // ФОЛБЭКИ: Если интернета нет или API лежат, добавляем популярные версии
             if (_availableOptiFineVersions.Count == 0)
             {
@@ -2534,6 +3531,12 @@ public partial class MainWindow : Window
             {
                 string[] common = { "1.14.4", "1.15.2", "1.16.5", "1.17.1", "1.18.2", "1.19.2", "1.20.1", "1.20.4", "1.21" };
                 foreach (var v in common) _availableFabricVersions.Add(v);
+            }
+            if (_availableQuiltVersions.Count == 0)
+            {
+                // Quilt стабильно поддерживает 1.16.5+ (официально — с 1.14, но пойманы стабильные)
+                string[] common = { "1.16.5", "1.17.1", "1.18.2", "1.19.2", "1.20.1", "1.20.4", "1.21" };
+                foreach (var v in common) _availableQuiltVersions.Add(v);
             }
             if (_availableNeoForgeVersions.Count <= 1)
             {
@@ -2548,22 +3551,20 @@ public partial class MainWindow : Window
         catch { LogError("Необработанное исключение в блоке try"); }
     }
 
+    /// <summary>
+    /// F: очистка кэша скинов перед запуском (чтобы не висели старые скины).
+    /// Вызывается ОДИН раз на запуск, до цикла рестартов.
+    /// Раньше здесь также удалялись webcache и launcher_accounts.json — файлы
+    /// официального лаунчера, которые KVANT не создаёт: их удаление каждый запуск
+    /// было лишней работой и рисковало кэшем лицензионного входа.
+    /// </summary>
     private void ClearMinecraftCache()
     {
         try
         {
-            string[] cachePaths = {
-                System.IO.Path.Combine(_path.BasePath, "assets", "skins"),
-                System.IO.Path.Combine(_path.BasePath, "webcache"),
-                System.IO.Path.Combine(_path.BasePath, "launcher_accounts.json")
-            };
-
-            foreach (var p in cachePaths)
-            {
-                if (System.IO.File.Exists(p)) System.IO.File.Delete(p);
-                else if (Directory.Exists(p)) Directory.Delete(p, true);
-            }
-
+            string p = System.IO.Path.Combine(_path.BasePath, "assets", "skins");
+            if (System.IO.File.Exists(p)) System.IO.File.Delete(p);
+            else if (Directory.Exists(p)) Directory.Delete(p, true);
         }
         catch { LogError("Необработанное исключение в блоке try"); }
     }
@@ -2640,8 +3641,6 @@ public partial class MainWindow : Window
                 extraArgs.Add("-Dminecraft.user.checkChatSignature=false");
                 extraArgs.Add("-Dminecraft.user.checkChatSecurity=false");
                 extraArgs.Add("-Djava.net.preferIPv4Stack=true");
-                extraArgs.Add("-Dminecraft.user.checkChatSignature=false");
-                extraArgs.Add("-Dminecraft.user.checkChatSecurity=false");
 
                 // 5. Фикс для Java 16+ (1.16+)
                 // Добавляем --add-opens только если Java 9 или новее, 
@@ -2675,7 +3674,7 @@ public partial class MainWindow : Window
         return args.Select(x => new MArgument(x));
     }
 
-    private async Task EnsureCustomSkinLoader(string versionName)
+    private async Task EnsureCustomSkinLoader(string versionName, CancellationToken ct = default)
     {
         if (_currentAuthType == "Microsoft") return; // Лицензионщикам не портим игру
 
@@ -2696,8 +3695,24 @@ public partial class MainWindow : Window
             if (!Directory.Exists(cslConfigDir)) Directory.CreateDirectory(cslConfigDir);
             
             string extraListPath = System.IO.Path.Combine(cslConfigDir, "ExtraList.json");
-            // Всегда обновляем конфиг, чтобы Ely.by был первым
-            string configJson = @"{
+            // N5: пользовательский ExtraList.json НЕ затираем. Наш шаблон (Ely.by первым)
+            // пишем только когда файла ещё нет — или он битый (CSL всё равно не сможет
+            // его прочитать, а свои источники скинов пользователь настраивает сам).
+            bool needSeedConfig = true;
+            if (File.Exists(extraListPath))
+            {
+                try
+                {
+                    var existing = Newtonsoft.Json.Linq.JObject.Parse(
+                        await File.ReadAllTextAsync(extraListPath, ct));
+                    needSeedConfig = existing["list"] == null; // рабочий конфиг — не трогаем
+                }
+                catch { needSeedConfig = true; } // битый JSON — восстанавливаем
+            }
+
+            if (needSeedConfig)
+            {
+                string configJson = @"{
   ""version"": 1,
   ""list"": [
     {
@@ -2707,7 +3722,8 @@ public partial class MainWindow : Window
     }
   ]
 }";
-            await File.WriteAllTextAsync(extraListPath, configJson);
+                await File.WriteAllTextAsync(extraListPath, configJson, ct);
+            }
 
             // 2. ПРОВЕРЯЕМ НАЛИЧИЕ МОДА
             string ownModPath = System.IO.Path.Combine(modsDir, "CustomSkinLoader-KVANT-FIX.jar");
@@ -2722,7 +3738,7 @@ public partial class MainWindow : Window
                 return; // Пользователь сам поставил другой CSL — не вмешиваемся
             }
 
-            TxtStatus.Text = "Установка патча скинов (CSL)...";
+            TxtStatus.Text = Services.Localization.Get("Status_CslInstalling");
 
             // Доверенный источник берём из trusted_assets.json (Modrinth, Universal-сборка)
             var asset = Services.DownloadVerifier.GetAsset("customskinloader");
@@ -2732,19 +3748,19 @@ public partial class MainWindow : Window
                 return;
             }
 
-            using var client = new HttpClient();
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+            const string cslUa = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)";
 
             string destPath = System.IO.Path.Combine(modsDir, "CustomSkinLoader-KVANT-FIX.jar");
             bool installed = false;
 
             foreach (var source in asset.Sources)
             {
+                ct.ThrowIfCancellationRequested(); // N4: «ОТМЕНА» прерывает перебор источников
                 try
                 {
-                    byte[] bytes = await client.GetByteArrayAsync(source.Url);
+                    byte[] bytes = await Services.Http.GetByteArrayAsync(source.Url, cslUa, ct: ct);
                     string tmp = destPath + ".download";
-                    await File.WriteAllBytesAsync(tmp, bytes);
+                    await File.WriteAllBytesAsync(tmp, bytes, ct);
 
                     if (Services.DownloadVerifier.VerifyPinned("customskinloader", source.Url, tmp))
                     {
@@ -2754,6 +3770,7 @@ public partial class MainWindow : Window
                         break;
                     }
                 }
+                catch (OperationCanceledException) { throw; } // «ОТМЕНА» не должна превращаться в молчаливый провал
                 catch (Exception ex)
                 {
                     Services.DownloadVerifier.Log($"customskinloader: ошибка загрузки {source.Url} — {ex.Message}");
@@ -2763,20 +3780,21 @@ public partial class MainWindow : Window
             if (!installed)
                 Services.DownloadVerifier.Log("SECURITY: customskinloader не установлен — источник не прошёл проверку SHA-256");
         }
+        catch (OperationCanceledException) { throw; }
         catch { /* Ошибка установки мода не должна вешать кнопку "Играть" */ }
     }
 
-    private async Task<string> GetElyByUuid(string nickname)
+    private async Task<string> GetElyByUuid(string nickname, CancellationToken ct = default)
     {
         try
         {
-            using var client = new HttpClient();
-            client.Timeout = TimeSpan.FromSeconds(3);
-            // API Ely.by для получения UUID по нику
-            var resp = await client.GetAsync($"https://ely.by/api/users/by/username/{nickname}");
-            if (resp != null && resp.IsSuccessStatusCode && resp.Content != null)
+            // API Ely.by для получения UUID по нику (таймаут 3 с — как раньше)
+            using var resp = await Services.Http.GetAsync(
+                $"https://ely.by/api/users/by/username/{nickname}",
+                timeout: TimeSpan.FromSeconds(3), ct: ct);
+            if (resp.IsSuccessStatusCode)
             {
-                var json = await resp.Content.ReadAsStringAsync();
+                var json = await resp.Content.ReadAsStringAsync(ct);
                 var data = JsonConvert.DeserializeObject<Newtonsoft.Json.Linq.JObject>(json);
                 string? uuid = data?["uuid"]?.ToString();
                 if (!string.IsNullOrEmpty(uuid))
@@ -2785,12 +3803,20 @@ public partial class MainWindow : Window
                 }
             }
         }
+        catch (OperationCanceledException) { throw; } // «ОТМЕНА»
         catch { LogError("Необработанное исключение в блоке try"); }
         return "";
     }
 
     private int _cachedJavaVer = -1;
     private string _cachedJavaPath = "";
+    /// <summary>
+    /// F: версия Java по пути (по умолчанию — "java" из PATH). При ошибке запуска
+    /// возвращает 0 («неизвестно/не запускается»), а не враной 8: иначе лаунчер
+    /// врал игроку «у вас Java 8» и FindJavaWithVersion брал битый java.exe.
+    /// Результат (включая ошибку) кэшируется вместе с путём — без этого каждый вызов
+    /// порождал новый процесс.
+    /// </summary>
     private int GetJavaVersion(string javaPath = "java")
     {
         if (_cachedJavaVer != -1 && _cachedJavaPath == javaPath) return _cachedJavaVer;
@@ -2822,13 +3848,20 @@ public partial class MainWindow : Window
             
             var match = System.Text.RegularExpressions.Regex.Match(output, @"version ""(\d+)\.");
             if (match.Success) return _cachedJavaVer = int.Parse(match.Groups[1].Value);
-            
-            return _cachedJavaVer = 8;
+
+            // Вывод есть, но версия не распознана — не выдумываем 8
+            return _cachedJavaVer = 0;
         }
-        catch { return _cachedJavaVer = 8; }
+        catch
+        {
+            // java.exe не запускается/не найден: кэшируем и путь тоже (иначе каждый
+            // вызов порождал новый процесс) и возвращаем 0, а не 8
+            _cachedJavaPath = javaPath;
+            return _cachedJavaVer = 0;
+        }
     }
 
-    private async Task EnsureAuthlibInjector()
+    private async Task EnsureAuthlibInjector(CancellationToken ct = default)
     {
         string path = System.IO.Path.Combine(_path.BasePath, "authlib-injector.jar");
 
@@ -2842,8 +3875,7 @@ public partial class MainWindow : Window
             if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
                 Directory.CreateDirectory(dir);
 
-            using var client = new HttpClient();
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+            const string authlibUa = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)";
 
             // Источники берём из trusted_assets.json — каждый проверяется по SHA-256
             var asset = Services.DownloadVerifier.GetAsset("authlib-injector");
@@ -2855,18 +3887,19 @@ public partial class MainWindow : Window
 
             foreach (var source in asset.Sources)
             {
+                ct.ThrowIfCancellationRequested(); // N4: «ОТМЕНА» прерывает перебор источников
                 try
                 {
-                    TxtStatus.Text = "Загрузка системы скинов...";
-                    var response = await client.GetAsync(source.Url);
+                    TxtStatus.Text = Services.Localization.Get("Status_SkinSystemLoading");
+                    using var response = await Services.Http.GetAsync(source.Url, userAgent: authlibUa, ct: ct);
                     if (!response.IsSuccessStatusCode) continue;
 
-                    byte[] bytes = await response.Content.ReadAsByteArrayAsync();
+                    byte[] bytes = await response.Content.ReadAsByteArrayAsync(ct);
                     if (bytes.Length < 100000) continue;
 
                     // Скачиваем во временный файл и проверяем SHA-256 до установки
                     string tmp = path + ".download";
-                    await File.WriteAllBytesAsync(tmp, bytes);
+                    await File.WriteAllBytesAsync(tmp, bytes, ct);
                     if (Services.DownloadVerifier.VerifyPinned("authlib-injector", source.Url, tmp))
                     {
                         if (File.Exists(path)) File.Delete(path);
@@ -2875,6 +3908,7 @@ public partial class MainWindow : Window
                     }
                     // VerifyPinned уже залогировал отказ и удалил файл — пробуем следующий источник
                 }
+                catch (OperationCanceledException) { throw; } // «ОТМЕНА» не должна превращаться в «источник не прошёл»
                 catch (Exception ex)
                 {
                     Services.DownloadVerifier.Log($"authlib-injector: ошибка загрузки {source.Url} — {ex.Message}");
@@ -2884,13 +3918,13 @@ public partial class MainWindow : Window
 
             Services.DownloadVerifier.Log("SECURITY: ни один источник authlib-injector не прошёл проверку SHA-256");
             System.Windows.MessageBox.Show(
-                "Не удалось загрузить authlib-injector: файлы не прошли проверку SHA-256.\n" +
-                "Подробности: logs/launcher_errors.log",
-                "Проверка безопасности", MessageBoxButton.OK, MessageBoxImage.Warning);
+                Services.Localization.Get("Msg_AuthlibShaFailed"),
+                Services.Localization.Get("Msg_SecurityTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+        catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show($"Не удалось загрузить authlib-injector: {ex.Message}");
+            System.Windows.MessageBox.Show(Services.Localization.Format("Msg_AuthlibLoadError", ex.Message));
         }
     }
 }
@@ -2921,4 +3955,14 @@ public class LauncherConfig
     public string? ElyByToken { get; set; }
     public string? ElyByUsername { get; set; }
     public string? ElyByUuid { get; set; }
+    /// <summary>
+    /// clientToken сессии Ely.by. Нужен для /auth/validate: валидируем токен при старте
+    /// ТОЛЬКО когда он сохранён — у легаси-пользователей его нет, и без понимания
+    /// семантики эндпоинта (см. блокировку в плане) логаутить их нельзя.
+    /// </summary>
+    public string? ElyByClientToken { get; set; }
+    /// <summary>C8: пользователь принял лицензионное соглашение Minecraft (EULA).</summary>
+    public bool EulaAccepted { get; set; } = false;
+    /// <summary>L7: язык интерфейса ("en"/"ru"). Пусто = en (нейтральный .resx).</summary>
+    public string Language { get; set; } = "";
 }

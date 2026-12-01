@@ -282,8 +282,11 @@ public static class DownloadVerifier
     {
         try
         {
-            using var c = client ?? new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-            string text = await c.GetStringAsync(url);
+            // Всегда общий Services.Http с таймаутом 20 с: раньше здесь был
+            // `using var c = client ?? new HttpClient{20s}`, который к тому же
+            // закрывал через using ПЕРЕДАННЫЙ снаружи клиент.
+            _ = client; // параметр оставлен для совместимости вызывающих
+            string text = await Http.GetStringAsync(url, timeout: TimeSpan.FromSeconds(20));
             // Ответ вида "9c7f43...  authlib-injector.jar" или просто hex
             string token = text.Trim().Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
             token = token.TrimStart('/');

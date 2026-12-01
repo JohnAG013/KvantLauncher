@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Конфиденциальность и EULA — KVANT Launcher</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+    <meta name="description"
+        content="Политика конфиденциальности KVANT Launcher: какие данные собираются, как хранятся, и условия использования.">
+    <style>
+        .legal {
+            max-width: 850px;
+            margin: 0 auto;
+            text-align: left;
+        }
+
+        .legal h3 {
+            color: var(--accent);
+            font-size: 1.1rem;
+            margin: 40px 0 12px;
+        }
+
+        .legal p,
+        .legal li {
+            color: var(--text-muted);
+            line-height: 1.7;
+        }
+
+        .legal ul {
+            padding-left: 22px;
+            margin: 10px 0;
+        }
+
+        .legal .updated {
+            color: var(--text-muted);
+            font-size: 0.85rem;
+            opacity: 0.7;
+        }
+
+        .disclaimer {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-left: 3px solid var(--accent);
+            border-radius: 10px;
+            padding: 20px 25px;
+            margin: 30px 0;
+        }
+
+        .disclaimer p {
+            margin: 0;
+            color: var(--text);
+        }
+    </style>
+</head>
+
+<body>
+    <nav class="navbar">
+        <div class="container">
+            <a href="index.html" class="logo">
+                <img src="logo_green.png" alt="KVANT Logo">
+                <span>КВАНТ</span>
+            </a>
+            <ul class="nav-links">
+                <li><a href="features.html">Возможности</a></li>
+                <li><a href="about.html">О проекте</a></li>
+                <li><a href="feedback.html">Поддержка</a></li>
+            </ul>
+        </div>
+    </nav>
+
+    <header class="hero" style="height: 45vh;">
+        <div class="hero-bg">
+            <img src="bg_minecraft_launcher.png" alt="Background">
+            <div class="overlay"></div>
+        </div>
+        <div class="container hero-content">
+            <div class="badge">ПРАВОВАЯ ИНФОРМАЦИЯ</div>
+            <h1>Конфиденциальность <span>и EULA</span></h1>
+            <p>Честно о том, какие данные используются и как</p>
+        </div>
+    </header>
+
+    <section class="features" style="padding: 80px 0;">
+        <div class="container legal">
+            <p class="updated">Последнее обновление: 26 ноября 2026 г.</p>
+
+            <div class="disclaimer">
+                <p><strong>KVANT Launcher — независимый проект.</strong> Мы не связаны с Mojang Studios,
+                    Microsoft или Ely.by. Minecraft — торговая марка Mojang Studios (Microsoft).
+                    Использование лаунчера означает согласие с
+                    <a href="https://minecraft.net/eula" target="_blank" rel="noopener">EULA Mojang</a>,
+                    который принимается при первом запуске игры.</p>
+            </div>
+
+            <h3>1. Что собирает сайт</h3>
+            <p>Сайт не использует cookie, системы аналитики, счётчики или рекламные сети.
+                Адреса страниц и файлы статичны и не записывают данные о посетителях.</p>
+            <ul>
+                <li>Шрифты Google Fonts загружаются с серверов Google — Google видит ваш IP-адрес
+                    при загрузке страницы.</li>
+                <li>Форма обратной связи <strong>не хранит и не пересылает данные через сайт</strong>:
+                    она формирует письмо и открывает ваш почтовый клиент. Всё, что уйдёт, вы отправляете
+                    сами на kvant.ai.official@gmail.com.</li>
+            </ul>
+
+            <h3>2. Какие данные использует лаунчер</h3>
+            <p>Все данные лаунчера хранятся <strong>только на вашем компьютере</strong>
+                в папке <code>%LOCALAPPDATA%\KVANTLauncher</code> и никуда не отправляются нами.</p>
+            <ul>
+                <li><strong>Учётные данные Ely.by / Microsoft</strong> — токены сессий шифруются
+                    средствами Windows (DPAPI) и привязаны к вашей учётной записи Windows,
+                    поэтому другие пользователи компьютера их не прочитают.</li>
+                <li><strong>Пароль Ely.by</strong> — вводится только в окне аутентификации и
+                    отправляется напрямую на серверы authserver.ely.by; лаунчер не хранит его.</li>
+                <li><strong>Логи запусков и диагностика</strong> — пишутся локально для отладки
+                    ошибок запуска и не выгружаются автоматически.</li>
+                <li><strong>Внешний IP-адрес</strong> — показывается в локальной функции поиска
+                    серверов и только после вашего подтверждения.</li>
+            </ul>
+            <p>Для работы лаунчер обращается к официальным сервисам: launchermeta.mojang.com
+                (список версий), authserver.ely.by и api.ely.by (вход, только если вы выбрали Ely.by),
+                meta.fabricmc.net, meta.quiltmc.org, maven.neoforged.net (загрузчики модов),
+                Modrinth и GitHub (проверенные файлы и проверка обновлений).</p>
+
+            <h3>3. Условия использования (EULA)</h3>
+            <p>Лаунчер распространяется бесплатно. Проект не гарантирует работу сторонних
+                сервисов (Ely.by, серверов Minecraft, зеркальных источников загрузки).
+                Вы несёте ответственность за соблюдение правил серверов и
+                <a href="https://minecraft.net/eula" target="_blank" rel="noopener">EULA Mojang</a>
+                при использовании игры.</p>
+
+            <h3>4. Изменения</h3>
+            <p>При существенных изменениях эта страница обновляется в репозитории проекта.
+                Вопросы — на <a href="feedback.html">странице поддержки</a>.</p>
+        </div>
+    </section>
+
+    <footer class="footer">
+        <div class="container">
+            <div class="footer-bottom">
+                <p>&copy; 2026 Компания «Квант» | Инновации в каждом коде</p>
+                <div class="socials">
+                    <a href="privacy.html">Конфиденциальность и EULA</a>
+                    <a href="mailto:kvant.ai.official@gmail.com">Email</a>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <script src="script.js"></script>
+</body>
+
+</html>

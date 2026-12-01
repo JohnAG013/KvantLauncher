@@ -3,6 +3,23 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
-         
+        <!--
+            C3/D10: общая палитра вместо хардкода.
+            Раньше каждое окно писало #10b981/#27272a/... литералом (257 раз);
+            теперь цвета меняются в одном месте. Кисти заморожены — переиспользуются безопасно.
+        -->
+        <Color x:Key="KvantAccentColor">#10b981</Color>
+        <Color x:Key="KvantBorderColor">#27272a</Color>
+        <Color x:Key="KvantBorderLightColor">#3f3f46</Color>
+        <Color x:Key="KvantMutedTextColor">#a1a1aa</Color>
+        <Color x:Key="KvantSurfaceColor">#18181b</Color>
+        <Color x:Key="KvantSecondaryTextColor">#d4d4d8</Color>
+
+        <SolidColorBrush x:Key="KvantAccentBrush" Color="{StaticResource KvantAccentColor}"/>
+        <SolidColorBrush x:Key="KvantBorderBrush" Color="{StaticResource KvantBorderColor}"/>
+        <SolidColorBrush x:Key="KvantBorderLightBrush" Color="{StaticResource KvantBorderLightColor}"/>
+        <SolidColorBrush x:Key="KvantMutedTextBrush" Color="{StaticResource KvantMutedTextColor}"/>
+        <SolidColorBrush x:Key="KvantSurfaceBrush" Color="{StaticResource KvantSurfaceColor}"/>
+        <SolidColorBrush x:Key="KvantSecondaryTextBrush" Color="{StaticResource KvantSecondaryTextColor}"/>
     </Application.Resources>
 </Application>

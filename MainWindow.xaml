@@ -4,13 +4,14 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:KVANTLauncher"
+        xmlns:loc="clr-namespace:KVANTLauncher.Services"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         mc:Ignorable="d"
         Title="KVANT Launcher" Height="580" Width="850"
         MinWidth="1000" MinHeight="600"
         WindowStartupLocation="CenterScreen"
         ResizeMode="CanResize"
-        Background="#18181b">
+        Background="{StaticResource KvantSurfaceBrush}">
 
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="0"
@@ -24,10 +25,10 @@
         
         <!-- Стиль текстового поля -->
         <Style TargetType="TextBox">
-            <Setter Property="Background" Value="#27272a"/>
+            <Setter Property="Background" Value="{StaticResource KvantBorderBrush}"/>
             <Setter Property="Foreground" Value="#f4f4f5"/>
             <Setter Property="CaretBrush" Value="#f4f4f5"/> 
-            <Setter Property="BorderBrush" Value="#3f3f46"/>
+            <Setter Property="BorderBrush" Value="{StaticResource KvantBorderLightBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="10,8"/>
             <Setter Property="FontSize" Value="14"/>
@@ -47,7 +48,7 @@
 
         <!-- iOS-style Toggle Switch (CheckBox) -->
         <Style TargetType="CheckBox">
-            <Setter Property="Foreground" Value="#d4d4d8"/>
+            <Setter Property="Foreground" Value="{StaticResource KvantSecondaryTextBrush}"/>
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
@@ -59,7 +60,7 @@
                             <Border x:Name="Track"
                                     Width="46" Height="26"
                                     CornerRadius="13"
-                                    Background="#3f3f46"
+                                    Background="{StaticResource KvantBorderLightBrush}"
                                     VerticalAlignment="Center"
                                     Margin="0,0,12,0">
                                 <Border.Effect>
@@ -92,7 +93,7 @@
                                         <Storyboard>
                                             <ColorAnimation Storyboard.TargetName="Track"
                                                             Storyboard.TargetProperty="Background.Color"
-                                                            To="#10b981" Duration="0:0:0.2"/>
+                                                            To="{StaticResource KvantAccentColor}" Duration="0:0:0.2"/>
                                             <DoubleAnimation Storyboard.TargetName="ThumbTranslate"
                                                              Storyboard.TargetProperty="X"
                                                              To="20" Duration="0:0:0.2">
@@ -108,7 +109,7 @@
                                         <Storyboard>
                                             <ColorAnimation Storyboard.TargetName="Track"
                                                             Storyboard.TargetProperty="Background.Color"
-                                                            To="#3f3f46" Duration="0:0:0.2"/>
+                                                            To="{StaticResource KvantBorderLightColor}" Duration="0:0:0.2"/>
                                             <DoubleAnimation Storyboard.TargetName="ThumbTranslate"
                                                              Storyboard.TargetProperty="X"
                                                              To="0" Duration="0:0:0.2">
@@ -145,7 +146,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="#10b981"/> <!-- Emerald-500 -->
+                                <Setter TargetName="border" Property="Background" Value="{StaticResource KvantAccentBrush}"/> <!-- Emerald-500 -->
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="border" Property="Background" Value="#064e3b"/> <!-- Emerald-900 -->
@@ -160,10 +161,10 @@
         <!-- Стиль вторичной кнопки (для настроек) -->
         <Style x:Key="SecondaryButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="#a1a1aa"/>
+            <Setter Property="Foreground" Value="{StaticResource KvantMutedTextBrush}"/>
             <Setter Property="FontSize" Value="20"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="BorderBrush" Value="#3f3f46"/>
+            <Setter Property="BorderBrush" Value="{StaticResource KvantBorderLightBrush}"/>
             <Setter Property="Padding" Value="8"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -177,9 +178,9 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="#27272a"/>
-                                <Setter Property="Foreground" Value="#10b981"/>
-                                <Setter Property="BorderBrush" Value="#10b981"/>
+                                <Setter TargetName="border" Property="Background" Value="{StaticResource KvantBorderBrush}"/>
+                                <Setter Property="Foreground" Value="{StaticResource KvantAccentBrush}"/>
+                                <Setter Property="BorderBrush" Value="{StaticResource KvantAccentBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -202,11 +203,11 @@
                             <Border x:Name="OuterGlow" 
                                     Width="52" Height="52" 
                                     CornerRadius="14" 
-                                    BorderBrush="#10b981" 
+                                    BorderBrush="{StaticResource KvantAccentBrush}" 
                                     BorderThickness="1.5"
-                                    Background="#18181b">
+                                    Background="{StaticResource KvantSurfaceBrush}">
                                 <Border.Effect>
-                                    <DropShadowEffect Color="#10b981" BlurRadius="12" ShadowDepth="0" Opacity="0.4"/>
+                                    <DropShadowEffect Color="{StaticResource KvantAccentColor}" BlurRadius="12" ShadowDepth="0" Opacity="0.4"/>
                                 </Border.Effect>
                             </Border>
 
@@ -214,20 +215,20 @@
                             <Border x:Name="InternalBg" 
                                     Width="48" Height="48" 
                                     CornerRadius="12" 
-                                    Background="#27272a"
+                                    Background="{StaticResource KvantBorderBrush}"
                                     HorizontalAlignment="Center"
                                     VerticalAlignment="Center">
                                 <Grid>
                                     <!-- Анимированный векторный шлем (fallback) -->
                                     <Grid x:Name="HelmetIcon" Opacity="0.7">
                                         <Border Width="24" Height="18" 
-                                                Background="#18181b" 
+                                                Background="{StaticResource KvantSurfaceBrush}" 
                                                 CornerRadius="12,12,3,3" 
                                                 VerticalAlignment="Center" 
                                                 HorizontalAlignment="Center">
                                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0">
-                                                <Border Width="6" Height="2" Background="#10b981" CornerRadius="1" Margin="1,0"/>
-                                                <Border Width="6" Height="2" Background="#10b981" CornerRadius="1" Margin="1,0"/>
+                                                <Border Width="6" Height="2" Background="{StaticResource KvantAccentBrush}" CornerRadius="1" Margin="1,0"/>
+                                                <Border Width="6" Height="2" Background="{StaticResource KvantAccentBrush}" CornerRadius="1" Margin="1,0"/>
                                             </StackPanel>
                                         </Border>
                                     </Grid>
@@ -257,12 +258,12 @@
 
                             <!-- Green Edit Badge (+) -->
                             <Border Width="22" Height="22" 
-                                    Background="#10b981" 
+                                    Background="{StaticResource KvantAccentBrush}" 
                                     CornerRadius="11" 
                                     VerticalAlignment="Bottom" 
                                     HorizontalAlignment="Right"
                                     Margin="0,0,-2,-2"
-                                    BorderBrush="#18181b"
+                                    BorderBrush="{StaticResource KvantSurfaceBrush}"
                                     BorderThickness="2">
                                 <TextBlock Text="+" 
                                            Foreground="White" 
@@ -278,7 +279,7 @@
                                 <Setter TargetName="OuterGlow" Property="BorderThickness" Value="2"/>
                                 <Setter TargetName="OuterGlow" Property="Effect">
                                     <Setter.Value>
-                                        <DropShadowEffect Color="#10b981" BlurRadius="20" ShadowDepth="0" Opacity="0.8"/>
+                                        <DropShadowEffect Color="{StaticResource KvantAccentColor}" BlurRadius="20" ShadowDepth="0" Opacity="0.8"/>
                                     </Setter.Value>
                                 </Setter>
                                 <Setter TargetName="Container" Property="RenderTransform">
@@ -303,12 +304,12 @@
                 <Border x:Name="Border" 
                         Grid.ColumnSpan="2"
                         CornerRadius="6"
-                        Background="#27272a"
-                        BorderBrush="#3f3f46"
+                        Background="{StaticResource KvantBorderBrush}"
+                        BorderBrush="{StaticResource KvantBorderLightBrush}"
                         BorderThickness="1" />
                 <Path x:Name="Arrow" 
                       Grid.Column="1" 
-                      Fill="#10b981"
+                      Fill="{StaticResource KvantAccentBrush}"
                       HorizontalAlignment="Center" 
                       VerticalAlignment="Center"
                       Data="M0,0 L4,4 L8,0 Z"/>
@@ -348,9 +349,9 @@
                                       MinWidth="{TemplateBinding ActualWidth}"
                                       MaxHeight="{TemplateBinding MaxDropDownHeight}">
                                     <Border x:Name="DropDownBorder"
-                                            Background="#27272a"
+                                            Background="{StaticResource KvantBorderBrush}"
                                             BorderThickness="1"
-                                            BorderBrush="#3f3f46"/>
+                                            BorderBrush="{StaticResource KvantBorderLightBrush}"/>
                                     <ScrollViewer Margin="4,6,4,6" SnapsToDevicePixels="True">
                                         <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained" />
                                     </ScrollViewer>
@@ -363,7 +364,7 @@
             <Setter Property="ItemContainerStyle">
                <Setter.Value>
                    <Style TargetType="ComboBoxItem">
-                       <Setter Property="Background" Value="#27272a"/>
+                       <Setter Property="Background" Value="{StaticResource KvantBorderBrush}"/>
                        <Setter Property="Foreground" Value="White"/>
                        <Setter Property="BorderThickness" Value="0"/>
                        <Setter Property="Padding" Value="5"/>
@@ -375,7 +376,7 @@
                                    </Border>
                                    <ControlTemplate.Triggers>
                                        <Trigger Property="IsMouseOver" Value="True">
-                                           <Setter TargetName="Bd" Property="Background" Value="#10b981"/>
+                                           <Setter TargetName="Bd" Property="Background" Value="{StaticResource KvantAccentBrush}"/>
                                        </Trigger>
                                        <Trigger Property="IsSelected" Value="True">
                                            <Setter TargetName="Bd" Property="Background" Value="#059669"/>
@@ -398,7 +399,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RepeatButton">
-                        <Border Height="4" Background="#10b981" CornerRadius="2"/>
+                        <Border Height="4" Background="{StaticResource KvantAccentBrush}" CornerRadius="2"/>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
@@ -413,9 +414,9 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Thumb">
-                        <Ellipse Fill="#10b981" Stroke="#059669" StrokeThickness="2">
+                        <Ellipse Fill="{StaticResource KvantAccentBrush}" Stroke="#059669" StrokeThickness="2">
                             <Ellipse.Effect>
-                                <DropShadowEffect Color="#10b981" BlurRadius="8" ShadowDepth="0" Opacity="0.6"/>
+                                <DropShadowEffect Color="{StaticResource KvantAccentColor}" BlurRadius="8" ShadowDepth="0" Opacity="0.6"/>
                             </Ellipse.Effect>
                         </Ellipse>
                     </ControlTemplate>
@@ -425,14 +426,14 @@
 
         <!-- Стиль слайдера (Зеленый) -->
         <Style TargetType="Slider">
-            <Setter Property="Foreground" Value="#10b981"/> <!-- Emerald-500 -->
-            <Setter Property="Background" Value="#27272a"/>
+            <Setter Property="Foreground" Value="{StaticResource KvantAccentBrush}"/> <!-- Emerald-500 -->
+            <Setter Property="Background" Value="{StaticResource KvantBorderBrush}"/>
             <Setter Property="Height" Value="20"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Slider">
                         <Grid>
-                            <Border Background="#27272a" Height="4" CornerRadius="2" VerticalAlignment="Center"/>
+                            <Border Background="{StaticResource KvantBorderBrush}" Height="4" CornerRadius="2" VerticalAlignment="Center"/>
                             <Track x:Name="PART_Track">
                                 <Track.DecreaseRepeatButton>
                                     <RepeatButton Command="Slider.DecreaseLarge" Style="{StaticResource SliderButtonStyle}"/>
@@ -452,8 +453,8 @@
 
         <!-- Стиль прогрессбара (Зеленый) -->
         <Style TargetType="ProgressBar">
-            <Setter Property="Foreground" Value="#10b981"/> <!-- Emerald-500 -->
-            <Setter Property="Background" Value="#27272a"/>
+            <Setter Property="Foreground" Value="{StaticResource KvantAccentBrush}"/> <!-- Emerald-500 -->
+            <Setter Property="Background" Value="{StaticResource KvantBorderBrush}"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Height" Value="6"/>
         </Style>
@@ -476,12 +477,12 @@
                                                         <ControlTemplate TargetType="Thumb">
                                                             <Border x:Name="ThumbBorder"
                                                                     CornerRadius="5"
-                                                                    Background="#3f3f46"
+                                                                    Background="{StaticResource KvantBorderLightBrush}"
                                                                     BorderThickness="0"
                                                                     Margin="1,0"/>
                                                             <ControlTemplate.Triggers>
                                                                 <Trigger Property="IsMouseOver" Value="True">
-                                                                    <Setter TargetName="ThumbBorder" Property="Background" Value="#10b981"/>
+                                                                    <Setter TargetName="ThumbBorder" Property="Background" Value="{StaticResource KvantAccentBrush}"/>
                                                                 </Trigger>
                                                                 <Trigger Property="IsDragging" Value="True">
                                                                     <Setter TargetName="ThumbBorder" Property="Background" Value="#059669"/>
@@ -551,8 +552,8 @@
                                FontSize="12"
                                FontFamily="Segoe UI"
                                VerticalAlignment="Center"/>
-                    <TextBlock x:Name="LblVersion" Text="v1.2.0 Alpha"
-                               Foreground="#3f3f46"
+                    <TextBlock x:Name="LblVersion" Text="v{x:Static local:MainWindow.CurrentVersion}"
+                               Foreground="{StaticResource KvantBorderLightBrush}"
                                FontSize="10"
                                Margin="8,0,0,0"
                                VerticalAlignment="Center"/>
@@ -569,7 +570,7 @@
                             Click="BtnMinimize_Click"
                             Width="46" Height="36"
                             Background="Transparent"
-                            Foreground="#a1a1aa"
+                            Foreground="{StaticResource KvantMutedTextBrush}"
                             BorderThickness="0"
                             FontSize="14"
                             Cursor="Hand"
@@ -577,7 +578,7 @@
                         <Button.Style>
                             <Style TargetType="Button">
                                 <Setter Property="Background" Value="Transparent"/>
-                                <Setter Property="Foreground" Value="#a1a1aa"/>
+                                <Setter Property="Foreground" Value="{StaticResource KvantMutedTextBrush}"/>
                                 <Setter Property="BorderThickness" Value="0"/>
                                 <Setter Property="Cursor" Value="Hand"/>
                                 <Setter Property="Template">
@@ -588,7 +589,7 @@
                                             </Border>
                                             <ControlTemplate.Triggers>
                                                 <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="bg" Property="Background" Value="#27272a"/>
+                                                    <Setter TargetName="bg" Property="Background" Value="{StaticResource KvantBorderBrush}"/>
                                                     <Setter Property="Foreground" Value="White"/>
                                                 </Trigger>
                                             </ControlTemplate.Triggers>
@@ -607,7 +608,7 @@
                         <Button.Style>
                             <Style TargetType="Button">
                                 <Setter Property="Background" Value="Transparent"/>
-                                <Setter Property="Foreground" Value="#a1a1aa"/>
+                                <Setter Property="Foreground" Value="{StaticResource KvantMutedTextBrush}"/>
                                 <Setter Property="BorderThickness" Value="0"/>
                                 <Setter Property="FontSize" Value="14"/>
                                 <Setter Property="Cursor" Value="Hand"/>
@@ -619,7 +620,7 @@
                                             </Border>
                                             <ControlTemplate.Triggers>
                                                 <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="bg" Property="Background" Value="#27272a"/>
+                                                    <Setter TargetName="bg" Property="Background" Value="{StaticResource KvantBorderBrush}"/>
                                                     <Setter Property="Foreground" Value="White"/>
                                                 </Trigger>
                                             </ControlTemplate.Triggers>
@@ -638,7 +639,7 @@
                         <Button.Style>
                             <Style TargetType="Button">
                                 <Setter Property="Background" Value="Transparent"/>
-                                <Setter Property="Foreground" Value="#a1a1aa"/>
+                                <Setter Property="Foreground" Value="{StaticResource KvantMutedTextBrush}"/>
                                 <Setter Property="BorderThickness" Value="0"/>
                                 <Setter Property="FontSize" Value="13"/>
                                 <Setter Property="Cursor" Value="Hand"/>
@@ -680,7 +681,7 @@
                     </Image>
                     
                     <!-- Dark Overlay Gradient -->
-                    <Border Background="#18181b" Opacity="0.6"/>
+                    <Border Background="{StaticResource KvantSurfaceBrush}" Opacity="0.6"/>
                 </Grid>
 
                 <!-- Central Content View (Dynamic) -->
@@ -692,7 +693,7 @@
                                    RenderOptions.BitmapScalingMode="HighQuality"
                                    RenderOptions.EdgeMode="Aliased">
                                 <Image.Effect>
-                                    <DropShadowEffect Color="#10b981" BlurRadius="60" ShadowDepth="0" Opacity="0.5"/>
+                                    <DropShadowEffect Color="{StaticResource KvantAccentColor}" BlurRadius="60" ShadowDepth="0" Opacity="0.5"/>
                                 </Image.Effect>
                             </Image>
                             <!-- Текст версии перенесен в настройки -->
@@ -701,9 +702,9 @@
 
                     <!-- Screenshot Gallery View -->
                     <Grid x:Name="GalleryView" Visibility="Collapsed" Background="#CC18181b">
-                        <Border Margin="40" Background="#27272a" CornerRadius="20" BorderBrush="#3f3f46" BorderThickness="1">
+                        <Border Margin="40" Background="{StaticResource KvantBorderBrush}" CornerRadius="20" BorderBrush="{StaticResource KvantBorderLightBrush}" BorderThickness="1">
                             <Grid>
-                                <TextBlock Text="ГАЛЕРЕЯ СКРИНШОТОВ" Foreground="#10b981" FontSize="20" FontWeight="Bold" Margin="20" HorizontalAlignment="Left" VerticalAlignment="Top"/>
+                                <TextBlock Text="{loc:Loc Main_GalleryTitle}" Foreground="{StaticResource KvantAccentBrush}" FontSize="20" FontWeight="Bold" Margin="20" HorizontalAlignment="Left" VerticalAlignment="Top"/>
                                 <Button Content="✕" Click="CloseSubViews_Click" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="15" Style="{StaticResource SecondaryButtonStyle}" Width="35" Height="35"/>
                                 <ScrollViewer Margin="20,60,20,20">
                                     <WrapPanel x:Name="ScreenshotsPanel" ItemWidth="200" ItemHeight="140"/>
@@ -720,12 +721,12 @@
                         </Grid.RowDefinitions>
                         
                         <!-- Top Bar of Viewer -->
-                        <Grid Grid.Row="0" Background="#27272a" Height="60">
+                        <Grid Grid.Row="0" Background="{StaticResource KvantBorderBrush}" Height="60">
                             <TextBlock x:Name="TxtScreenshotName" VerticalAlignment="Center" Margin="20,0,0,0" Foreground="White" FontSize="14" FontWeight="SemiBold"/>
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0">
-                                <Button Content="🗑" Style="{StaticResource SecondaryButtonStyle}" Width="40" Height="40" FontSize="20" Margin="0,0,10,0" Click="BtnViewDelete_Click" Foreground="#ef4444" ToolTip="Удалить скриншот"/>
-                                <Button Content="📋" Style="{StaticResource SecondaryButtonStyle}" Width="40" Height="40" FontSize="20" Margin="0,0,10,0" Click="BtnViewCopy_Click" Foreground="#10b981" ToolTip="Копировать в буфер обмена"/>
-                                <Button Content="✕" Style="{StaticResource SecondaryButtonStyle}" Width="40" Height="40" FontSize="20" Click="BtnCloseViewer_Click" ToolTip="Закрыть"/>
+                                <Button Content="" FontFamily="Segoe MDL2 Assets" Style="{StaticResource SecondaryButtonStyle}" Width="40" Height="40" FontSize="20" Margin="0,0,10,0" Click="BtnViewDelete_Click" Foreground="#ef4444" ToolTip="{loc:Loc Main_TooltipDeleteScreenshot}"/>
+                                <Button Content="" FontFamily="Segoe MDL2 Assets" Style="{StaticResource SecondaryButtonStyle}" Width="40" Height="40" FontSize="20" Margin="0,0,10,0" Click="BtnViewCopy_Click" Foreground="{StaticResource KvantAccentBrush}" ToolTip="{loc:Loc Main_TooltipCopyClipboard}"/>
+                                <Button Content="✕" Style="{StaticResource SecondaryButtonStyle}" Width="40" Height="40" FontSize="20" Click="BtnCloseViewer_Click" ToolTip="{loc:Loc Main_TooltipClose}"/>
                             </StackPanel>
                         </Grid>
 
@@ -739,7 +740,7 @@
                         <!-- Zoom Controls -->
                         <Border VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,30" Background="#CC27272a" CornerRadius="20" Padding="15,5">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="МАСШТАБ:" Foreground="#a1a1aa" VerticalAlignment="Center" Margin="0,0,10,0" FontSize="10"/>
+                                <TextBlock Text="{loc:Loc Main_Zoom}" Foreground="{StaticResource KvantMutedTextBrush}" VerticalAlignment="Center" Margin="0,0,10,0" FontSize="10"/>
                                 <Slider x:Name="SliderZoom" Width="200" Minimum="0.2" Maximum="3" Value="1" 
                                         ValueChanged="SliderZoom_ValueChanged" VerticalAlignment="Center"/>
                                 <TextBlock Text="{Binding Value, ElementName=SliderZoom, StringFormat={}{0:P0}}" 
@@ -754,7 +755,7 @@
         </Border>
 
         <!-- Main Bar (Bottom Bar) -->
-        <Border x:Name="MainBar" VerticalAlignment="Bottom" Height="110" Background="#27272a" BorderBrush="#3f3f46" BorderThickness="0,1,0,0" Grid.Row="1">
+        <Border x:Name="MainBar" VerticalAlignment="Bottom" Height="110" Background="{StaticResource KvantBorderBrush}" BorderBrush="{StaticResource KvantBorderLightBrush}" BorderThickness="0,1,0,0" Grid.Row="1">
             <Grid MaxWidth="1100" Margin="25,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -766,68 +767,69 @@
                     <!-- Left Buttons (Folder, Settings) -->
                     <!-- Выпадающее меню папок -->
                     <Button x:Name="BtnFolderMenu" 
-                            Content="📁" 
+                            Content="" 
+                            FontFamily="Segoe MDL2 Assets"
                             Style="{StaticResource SecondaryButtonStyle}" 
                             Width="45" Height="45" 
-                            FontSize="18" 
+                            FontSize="20" 
                             Margin="0,0,10,0"
-                            ToolTip="Папки Minecraft"
+                            ToolTip="{loc:Loc Main_TooltipFolders}"
                             Click="BtnFolderMenu_Click">
                         <Button.ContextMenu>
                             <ContextMenu x:Name="FolderContextMenu" 
-                                        Background="#27272a" 
-                                        BorderBrush="#3f3f46">
-                                <MenuItem Header="📸 Скриншоты" 
+                                        Background="{StaticResource KvantBorderBrush}" 
+                                        BorderBrush="{StaticResource KvantBorderLightBrush}">
+                                <MenuItem Header="{loc:Loc Main_MenuScreenshots}" 
                                          Click="OpenScreenshotsFolder_Click"
                                          Foreground="White"
-                                         Background="#27272a"/>
-                                <MenuItem Header="🧩 Моды" 
+                                         Background="{StaticResource KvantBorderBrush}"/>
+                                <MenuItem Header="{loc:Loc Main_MenuMods}" 
                                          Click="OpenModsFolder_Click"
                                          Foreground="White"
-                                         Background="#27272a"/>
-                                <MenuItem Header="🔄 Вернуть отключённые моды" 
+                                         Background="{StaticResource KvantBorderBrush}"/>
+                                <MenuItem Header="{loc:Loc Main_MenuRestoreMods}" 
                                          Click="RestoreDisabledMods_Click"
-                                         Foreground="#10b981"
-                                         Background="#27272a"/>
-                                <MenuItem Header="✨ Шейдеры" 
+                                         Foreground="{StaticResource KvantAccentBrush}"
+                                         Background="{StaticResource KvantBorderBrush}"/>
+                                <MenuItem Header="{loc:Loc Main_MenuShaders}" 
                                          Click="OpenShadersFolder_Click"
                                          Foreground="White"
-                                         Background="#27272a"/>
-                                <Separator Background="#3f3f46"/>
-                                <MenuItem Header="📂 Главная папка" 
+                                         Background="{StaticResource KvantBorderBrush}"/>
+                                <Separator Background="{StaticResource KvantBorderLightBrush}"/>
+                                <MenuItem Header="{loc:Loc Main_MenuMainFolder}" 
                                          Click="BtnFolder_Click"
                                          Foreground="White"
-                                         Background="#27272a"/>
+                                         Background="{StaticResource KvantBorderBrush}"/>
                             </ContextMenu>
                         </Button.ContextMenu>
                     </Button>
-                    <Button Content="⚙" 
+                    <Button Content="" FontFamily="Segoe MDL2 Assets"
                             Style="{StaticResource SecondaryButtonStyle}" 
                             Width="45" Height="45" 
                             FontSize="22" 
                             Click="BtnSettings_Click"
-                            ToolTip="Настройки"
+                            ToolTip="{loc:Loc Main_TooltipSettings}"
                             Margin="0,0,10,0"/>
 
-                    <Button Content="🖼" 
+                    <Button Content="" FontFamily="Segoe MDL2 Assets"
                             Style="{StaticResource SecondaryButtonStyle}" 
                             Width="45" Height="45" 
                             FontSize="20" 
                             Click="BtnGallery_Click"
-                            ToolTip="Галерея скриншотов"
+                            ToolTip="{loc:Loc Main_TooltipGallery}"
                             Margin="0,0,10,0"/>
 
                     <Button x:Name="BtnServer"
-                            Content="🌐" 
+                            Content="" FontFamily="Segoe MDL2 Assets"
                             Style="{StaticResource SecondaryButtonStyle}" 
                             Width="45" Height="45" 
                             FontSize="20" 
                             Click="BtnServer_Click"
-                            ToolTip="Сетевая игра / Серверы"
+                            ToolTip="{loc:Loc Main_TooltipNetwork}"
                             Margin="0,0,10,0"/>
 
                     
-                    <Separator Width="1" Height="40" Background="#3f3f46" Margin="20,0"/>
+                    <Separator Width="1" Height="40" Background="{StaticResource KvantBorderLightBrush}" Margin="20,0"/>
 
                     <!-- User Input & Skin -->
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,30,0">
@@ -837,7 +839,7 @@
                                     Style="{StaticResource SkinButtonStyle}"
                                     Tag="{Binding ElementName=ImgSkinHead, Path=Source}"
                                     Click="BtnSelectSkin_Click" 
-                                    ToolTip="Сменить скин">
+                                    ToolTip="{loc:Loc Main_TooltipChangeSkin}">
                                 <!-- Скрытый элемент для хранения источника изображения -->
                                 <Image x:Name="ImgSkinHead" Source="" Visibility="Collapsed"/>
                             </Button>
@@ -852,7 +854,7 @@
                                     Visibility="Collapsed">
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button">
-                                        <Border CornerRadius="9" Background="#ef4444" BorderBrush="#18181b" BorderThickness="1.5">
+                                        <Border CornerRadius="9" Background="#ef4444" BorderBrush="{StaticResource KvantSurfaceBrush}" BorderThickness="1.5">
                                             <TextBlock Text="×" Foreground="White" FontSize="11" FontWeight="Bold" 
                                                        HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0"/>
                                         </Border>
@@ -862,19 +864,19 @@
                         </Grid>
                         
                         <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="НИКНЕЙМ" Foreground="#a1a1aa" FontSize="10" FontWeight="Bold" Margin="0,0,0,3"/>
+                            <TextBlock Text="{loc:Loc Main_Nickname}" Foreground="{StaticResource KvantMutedTextBrush}" FontSize="10" FontWeight="Bold" Margin="0,0,0,3"/>
                             <TextBox x:Name="TxtNickname" Text="Player" Width="180" Height="35" VerticalContentAlignment="Center"/>
                         </StackPanel>
                         
                         <StackPanel VerticalAlignment="Center" Margin="10,0,0,0">
-                            <TextBlock Text="АККАУНТ" Foreground="#a1a1aa" FontSize="10" FontWeight="Bold" Margin="0,0,0,3"/>
-                            <Button x:Name="BtnLogin" Content="ВОЙТИ" Width="80" Height="30" FontSize="11" Click="BtnLogin_Click" Style="{StaticResource SecondaryButtonStyle}"/>
+                            <TextBlock Text="{loc:Loc Main_Account}" Foreground="{StaticResource KvantMutedTextBrush}" FontSize="10" FontWeight="Bold" Margin="0,0,0,3"/>
+                            <Button x:Name="BtnLogin" Content="{loc:Loc Main_Login}" Width="80" Height="30" FontSize="11" Click="BtnLogin_Click" Style="{StaticResource SecondaryButtonStyle}"/>
                         </StackPanel>
                     </StackPanel>
 
                     <!-- Version Select -->
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="ВЕРСИЯ" Foreground="#a1a1aa" FontSize="10" FontWeight="Bold" Margin="0,0,0,3"/>
+                        <TextBlock Text="{loc:Loc Main_Version}" Foreground="{StaticResource KvantMutedTextBrush}" FontSize="10" FontWeight="Bold" Margin="0,0,0,3"/>
                         <ComboBox x:Name="ComboVersions" Width="220" Height="35" VerticalContentAlignment="Center"
                                   MaxDropDownHeight="280">
                             <ComboBox.Resources>
@@ -890,14 +892,14 @@
                                                       Padding="{TemplateBinding Padding}">
                                             <ToggleButton.Template>
                                                 <ControlTemplate TargetType="ToggleButton">
-                                                    <Border Background="#27272a" BorderBrush="#3f3f46" BorderThickness="1" CornerRadius="6" Padding="10,0">
+                                                    <Border Background="{StaticResource KvantBorderBrush}" BorderBrush="{StaticResource KvantBorderLightBrush}" BorderThickness="1" CornerRadius="6" Padding="10,0">
                                                         <Grid>
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="*"/>
                                                                 <ColumnDefinition Width="20"/>
                                                             </Grid.ColumnDefinitions>
                                                             <ContentPresenter Grid.Column="0" HorizontalAlignment="Left" VerticalAlignment="Center"/>
-                                                            <TextBlock Grid.Column="1" Text="▲" Foreground="#10b981" FontSize="9" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="1" Text="▲" Foreground="{StaticResource KvantAccentBrush}" FontSize="9" VerticalAlignment="Center" HorizontalAlignment="Center"/>
                                                         </Grid>
                                                     </Border>
                                                 </ControlTemplate>
@@ -910,7 +912,7 @@
                                         <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}"
                                                Placement="Top" AllowsTransparency="True" Focusable="False"
                                                PopupAnimation="Slide">
-                                            <Border Background="#1e1e21" BorderBrush="#3f3f46" BorderThickness="1" CornerRadius="8"
+                                            <Border Background="#1e1e21" BorderBrush="{StaticResource KvantBorderLightBrush}" BorderThickness="1" CornerRadius="8"
                                                     MinWidth="{TemplateBinding ActualWidth}" MaxHeight="{TemplateBinding MaxDropDownHeight}">
                                                 <Border.Effect>
                                                     <DropShadowEffect BlurRadius="20" ShadowDepth="0" Opacity="0.5" Color="Black"/>
@@ -924,13 +926,20 @@
                                 </ControlTemplate>
                             </ComboBox.Template>
                         </ComboBox>
+
+                        <!-- C9: проверка целостности / восстановление файлов версии -->
+                        <Button x:Name="BtnVerifyFiles" Content="{loc:Loc Main_VerifyFiles}" Width="220" Height="26"
+                                FontSize="10" Margin="0,6,0,0" Click="BtnVerifyFiles_Click"
+                                Style="{StaticResource SecondaryButtonStyle}">
+                            <Button.ToolTip>{loc:Loc Main_VerifyFilesTooltip}</Button.ToolTip>
+                        </Button>
                     </StackPanel>
                 </StackPanel>
 
                 <!-- Big Central Play Button -->
                 <Button x:Name="BtnPlay" 
                         Grid.Column="1"
-                        Content="ЗАПУСТИТЬ" 
+                        Content="{loc:Loc Main_Play}" 
                         Click="BtnPlay_Click" 
                         HorizontalAlignment="Right" 
                         VerticalAlignment="Center"
@@ -938,7 +947,7 @@
                         FontSize="20"
                         Margin="20,0,0,0">
                     <Button.Effect>
-                        <DropShadowEffect Color="#10b981" BlurRadius="25" ShadowDepth="0" Opacity="0.5"/>
+                        <DropShadowEffect Color="{StaticResource KvantAccentColor}" BlurRadius="25" ShadowDepth="0" Opacity="0.5"/>
                     </Button.Effect>
                 </Button>
             </Grid>
@@ -946,42 +955,46 @@
 
         <!-- Progress/Status Area (Floating above the bar) -->
         <StackPanel x:Name="FooterPanel" VerticalAlignment="Bottom" Margin="0,0,0,105" HorizontalAlignment="Center" Width="600" Grid.Row="1">
-            <TextBlock x:Name="TxtStatus" Text="Готов к работе" Foreground="#d4d4d8" HorizontalAlignment="Center" Margin="0,0,0,5" FontSize="12"/>
-            <ProgressBar x:Name="PbStatus" Height="4" Background="#18181b" Foreground="#10b981" BorderThickness="0"/>
+            <!-- C10: краткие подтверждения («Скопировано!») — исчезают через несколько
+                 секунд и НЕ затирают постоянный статус (TxtStatus) -->
+            <TextBlock x:Name="TxtStatusFlash" Visibility="Collapsed" Text=""
+                       Foreground="{StaticResource KvantAccentBrush}" HorizontalAlignment="Center" Margin="0,0,0,2" FontSize="12"/>
+            <TextBlock x:Name="TxtStatus" Text="{loc:Loc Main_StatusReady}" Foreground="{StaticResource KvantSecondaryTextBrush}" HorizontalAlignment="Center" Margin="0,0,0,5" FontSize="12"/>
+            <ProgressBar x:Name="PbStatus" Height="4" Background="{StaticResource KvantSurfaceBrush}" Foreground="{StaticResource KvantAccentBrush}" BorderThickness="0"/>
         </StackPanel>
 
         <!-- Auth Choice Overlay -->
         <Grid x:Name="AuthOverlay" Background="#CC0f0f12" Visibility="Collapsed" Grid.Row="1" Grid.ZIndex="100">
-            <Border Background="#27272a" CornerRadius="20" BorderBrush="#3f3f46" BorderThickness="1" 
+            <Border Background="{StaticResource KvantBorderBrush}" CornerRadius="20" BorderBrush="{StaticResource KvantBorderLightBrush}" BorderThickness="1" 
                     VerticalAlignment="Center" HorizontalAlignment="Center" Width="400" Padding="30">
                 <Grid>
                     <!-- Панель выбора (не залогинен) -->
                     <StackPanel x:Name="AuthChoicePanel">
-                        <TextBlock Text="ВЫБОР СПОСОБА ВХОДА" Foreground="#10b981" FontSize="18" FontWeight="Bold" Margin="0,0,0,25" HorizontalAlignment="Center"/>
+                        <TextBlock Text="{loc:Loc Main_AuthChoiceTitle}" Foreground="{StaticResource KvantAccentBrush}" FontSize="18" FontWeight="Bold" Margin="0,0,0,25" HorizontalAlignment="Center"/>
                         
-                        <Button x:Name="BtnMicrosoftAuth" Content="Microsoft Account (Лицензия)" Height="50" Margin="0,0,0,10" Click="BtnMicrosoftAuth_Click" Background="#2b579a">
-                            <Button.ToolTip>Вход через официальный сайт Minecraft/Microsoft</Button.ToolTip>
+                        <Button x:Name="BtnMicrosoftAuth" Content="{loc:Loc Main_MicrosoftAuth}" Height="50" Margin="0,0,0,10" Click="BtnMicrosoftAuth_Click" Background="#2b579a">
+                            <Button.ToolTip>{loc:Loc Main_MicrosoftAuthTooltip}</Button.ToolTip>
                         </Button>
                         
-                        <Button x:Name="BtnElyAuth" Content="Ely.by Account (Скины)" Height="50" Margin="0,0,0,10" Click="BtnShowElyLogin_Click" Background="#3b82f6">
-                            <Button.ToolTip>Вход через систему скинов Ely.by (бесплатно)</Button.ToolTip>
+                        <Button x:Name="BtnElyAuth" Content="{loc:Loc Main_ElyAuth}" Height="50" Margin="0,0,0,10" Click="BtnShowElyLogin_Click" Background="#3b82f6">
+                            <Button.ToolTip>{loc:Loc Main_ElyAuthTooltip}</Button.ToolTip>
                         </Button>
                         
-                        <Button x:Name="BtnOfflineAuth" Content="Обычный режим (Ник)" Height="50" Margin="0,0,0,20" Click="BtnOfflineAuth_Click" Style="{StaticResource SecondaryButtonStyle}">
-                            <Button.ToolTip>Локальный режим без пароля (для пиратских серверов)</Button.ToolTip>
+                        <Button x:Name="BtnOfflineAuth" Content="{loc:Loc Main_OfflineAuth}" Height="50" Margin="0,0,0,20" Click="BtnOfflineAuth_Click" Style="{StaticResource SecondaryButtonStyle}">
+                            <Button.ToolTip>{loc:Loc Main_OfflineAuthTooltip}</Button.ToolTip>
                         </Button>
 
-                        <Button Content="ЗАКРЫТЬ" Height="40" Style="{StaticResource SecondaryButtonStyle}" Click="BtnLoginClose_Click" Opacity="0.5"/>
+                        <Button Content="{loc:Loc Main_Close}" Height="40" Style="{StaticResource SecondaryButtonStyle}" Click="BtnLoginClose_Click" Opacity="0.5"/>
                     </StackPanel>
 
                     <!-- Панель управления аккаунтом (залогинен) -->
                     <StackPanel x:Name="AccountPanel" Visibility="Collapsed">
-                        <TextBlock x:Name="TxtLoggedInAs" Text="ВЫ ВОШЛИ КАК" Foreground="#10b981" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,0,0,5"/>
+                        <TextBlock x:Name="TxtLoggedInAs" Text="{loc:Loc Main_LoggedInAs}" Foreground="{StaticResource KvantAccentBrush}" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,0,0,5"/>
                         <TextBlock x:Name="TxtLoggedInName" Text="" Foreground="White" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,0,0,5"/>
-                        <TextBlock x:Name="TxtLoggedInType" Text="" Foreground="#a1a1aa" FontSize="11" HorizontalAlignment="Center" Margin="0,0,0,25"/>
-                        <Button Content="СМЕНИТЬ АККАУНТ" Height="50" Margin="0,0,0,10" Click="BtnSwitchAccount_Click" Style="{StaticResource SecondaryButtonStyle}"/>
-                        <Button Content="ВЫЙТИ ИЗ АККАУНТА" Height="50" Margin="0,0,0,20" Click="BtnLogout_Click" Background="#7f1d1d" Foreground="#fca5a5"/>
-                        <Button Content="ЗАКРЫТЬ" Height="40" Style="{StaticResource SecondaryButtonStyle}" Click="BtnLoginClose_Click"/>
+                        <TextBlock x:Name="TxtLoggedInType" Text="" Foreground="{StaticResource KvantMutedTextBrush}" FontSize="11" HorizontalAlignment="Center" Margin="0,0,0,25"/>
+                        <Button Content="{loc:Loc Main_SwitchAccount}" Height="50" Margin="0,0,0,10" Click="BtnSwitchAccount_Click" Style="{StaticResource SecondaryButtonStyle}"/>
+                        <Button Content="{loc:Loc Main_Logout}" Height="50" Margin="0,0,0,20" Click="BtnLogout_Click" Background="#7f1d1d" Foreground="#fca5a5"/>
+                        <Button Content="{loc:Loc Main_Close}" Height="40" Style="{StaticResource SecondaryButtonStyle}" Click="BtnLoginClose_Click"/>
                     </StackPanel>
                 </Grid>
             </Border>
@@ -995,12 +1008,12 @@
             </Grid.RowDefinitions>
 
             <!-- Header -->
-            <Border Grid.Row="0" Background="#18181b" BorderBrush="#3f3f46" BorderThickness="0,0,0,1">
+            <Border Grid.Row="0" Background="{StaticResource KvantSurfaceBrush}" BorderBrush="{StaticResource KvantBorderLightBrush}" BorderThickness="0,0,0,1">
                 <Grid Margin="40,0">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Image Source="icon.png" Width="32" Height="32" Margin="0,0,15,0" RenderOptions.BitmapScalingMode="HighQuality"/>
-                        <TextBlock Text="НАСТРОЙКИ" Foreground="#10b981" FontSize="20" FontWeight="Bold" VerticalAlignment="Center"/>
-                        <TextBlock Text="v1.2.0 Alpha" Foreground="#10b981" FontSize="12" VerticalAlignment="Bottom" Margin="15,0,0,4" Opacity="0.5"/>
+                        <TextBlock Text="{loc:Loc Main_Settings}" Foreground="{StaticResource KvantAccentBrush}" FontSize="20" FontWeight="Bold" VerticalAlignment="Center"/>
+                        <TextBlock Text="v{x:Static local:MainWindow.CurrentVersion}" Foreground="{StaticResource KvantAccentBrush}" FontSize="12" VerticalAlignment="Bottom" Margin="15,0,0,4" Opacity="0.5"/>
                     </StackPanel>
                     <Button Content="✕" HorizontalAlignment="Right" VerticalAlignment="Center" 
                             Style="{StaticResource SecondaryButtonStyle}" Click="BtnSettings_Click" Width="40" Height="40" Padding="0" FontSize="18"/>
@@ -1017,11 +1030,11 @@
 
                     <!-- Left Column: Main Settings -->
                     <StackPanel Grid.Column="0" Margin="0,0,40,0">
-                        <Border Background="#18181b" CornerRadius="12" Padding="25" BorderBrush="#27272a" BorderThickness="1" Margin="0,0,0,20">
+                        <Border Background="{StaticResource KvantSurfaceBrush}" CornerRadius="12" Padding="25" BorderBrush="{StaticResource KvantBorderBrush}" BorderThickness="1" Margin="0,0,0,20">
                             <StackPanel>
-                                <TextBlock Text="ПРОИЗВОДИТЕЛЬНОСТЬ" Foreground="#10b981" FontSize="14" FontWeight="Bold" Margin="0,0,0,20"/>
+                                <TextBlock Text="{loc:Loc Main_Performance}" Foreground="{StaticResource KvantAccentBrush}" FontSize="14" FontWeight="Bold" Margin="0,0,0,20"/>
 
-                                <TextBlock Text="ВЫДЕЛЕНИЕ ПАМЯТИ (RAM)" Foreground="#a1a1aa" Margin="0,0,0,10" FontSize="11" FontWeight="SemiBold"/>
+                                <TextBlock Text="{loc:Loc Main_RamAllocation}" Foreground="{StaticResource KvantMutedTextBrush}" Margin="0,0,0,10" FontSize="11" FontWeight="SemiBold"/>
                                 <Grid Margin="0,0,0,30">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
@@ -1048,41 +1061,41 @@
                                 </Grid>
 
                                 <CheckBox x:Name="CheckFastLaunch"
-                                          Content="Быстрый запуск (пропускать проверку целостности файлов)"
+                                          Content="{loc:Loc Main_FastLaunch}"
                                           Margin="0,0,0,10"
                                           IsChecked="True"/>
 
-                                <Button Content="АВТОМАТИЧЕСКАЯ ОПТИМИЗАЦИЯ"
+                                <Button Content="{loc:Loc Main_AutoOptimize}"
                                         Click="BtnOptimize_Click"
                                         Background="#047857"
                                         Height="45"
                                         Margin="0,20,0,0"
-                                        ToolTip="Лаунчер сам подберет лучшие настройки под ваше железо"/>
+                                        ToolTip="{loc:Loc Main_AutoOptimizeTooltip}"/>
                             </StackPanel>
                         </Border>
 
-                        <Border Background="#18181b" CornerRadius="12" Padding="25" BorderBrush="#27272a" BorderThickness="1">
+                        <Border Background="{StaticResource KvantSurfaceBrush}" CornerRadius="12" Padding="25" BorderBrush="{StaticResource KvantBorderBrush}" BorderThickness="1">
                             <StackPanel>
-                                <TextBlock Text="О ПРОГРАММЕ" Foreground="#10b981" FontSize="14" FontWeight="Bold" Margin="0,0,0,20"/>
+                                <TextBlock Text="{loc:Loc Main_About}" Foreground="{StaticResource KvantAccentBrush}" FontSize="14" FontWeight="Bold" Margin="0,0,0,20"/>
 
-                                <TextBlock Text="KVANT Launcher — свободный лаунчер для Minecraft, созданный с любовью к сообществу."
-                                           Foreground="#a1a1aa" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,15"/>
+                                <TextBlock Text="{loc:Loc Main_AboutDescription}"
+                                           Foreground="{StaticResource KvantMutedTextBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,15"/>
 
-                                <Button Content="ПОДРОБНЕЕ / ПОДДЕРЖАТЬ АВТОРА"
+                                <Button Content="{loc:Loc Main_MoreInfo}"
                                         Click="BtnAbout_Click"
                                         Height="45"
                                         Background="#047857"
                                         FontSize="13"
-                                        ToolTip="Информация о программе и способы поддержки"/>
+                                        ToolTip="{loc:Loc Main_MoreInfoTooltip}"/>
                             </StackPanel>
                         </Border>
                     </StackPanel>
 
                     <!-- Right Column: Versions & Behavior -->
                     <StackPanel Grid.Column="1">
-                        <Border Background="#18181b" CornerRadius="12" Padding="25" BorderBrush="#27272a" BorderThickness="1" Margin="0,0,0,20">
+                        <Border Background="{StaticResource KvantSurfaceBrush}" CornerRadius="12" Padding="25" BorderBrush="{StaticResource KvantBorderBrush}" BorderThickness="1" Margin="0,0,0,20">
                             <StackPanel>
-                                <TextBlock Text="ОТОБРАЖЕНИЕ ВЕРСИЙ" Foreground="#10b981" FontSize="14" FontWeight="Bold" Margin="0,0,0,20"/>
+                                <TextBlock Text="{loc:Loc Main_VersionDisplay}" Foreground="{StaticResource KvantAccentBrush}" FontSize="14" FontWeight="Bold" Margin="0,0,0,20"/>
 
                                 <CheckBox x:Name="CheckShowModded"
                                           Content="Forge / NeoForge / Fabric / OptiFine"
@@ -1092,34 +1105,47 @@
                                           Unchecked="VersionFilter_Changed"/>
 
                                 <CheckBox x:Name="CheckShowSnapshots"
-                                          Content="Серии Snapshot"
+                                          Content="{loc:Loc Main_ShowSnapshots}"
                                           Margin="0,0,0,18"
                                           Checked="VersionFilter_Changed"
                                           Unchecked="VersionFilter_Changed"/>
 
                                 <CheckBox x:Name="CheckShowOld"
-                                          Content="Alpha и Beta версии"
+                                          Content="{loc:Loc Main_ShowOld}"
                                           Margin="0,0,0,0"
                                           Checked="VersionFilter_Changed"
                                           Unchecked="VersionFilter_Changed"/>
                             </StackPanel>
                         </Border>
 
-                        <Border Background="#18181b" CornerRadius="12" Padding="25" BorderBrush="#27272a" BorderThickness="1" Margin="0,0,0,20">
+                        <Border Background="{StaticResource KvantSurfaceBrush}" CornerRadius="12" Padding="25" BorderBrush="{StaticResource KvantBorderBrush}" BorderThickness="1" Margin="0,0,0,20">
                             <StackPanel>
-                                <TextBlock Text="ПОВЕДЕНИЕ ЛАУНЧЕРА" Foreground="#10b981" FontSize="14" FontWeight="Bold" Margin="0,0,0,20"/>
+                                <TextBlock Text="{loc:Loc Main_LauncherBehavior}" Foreground="{StaticResource KvantAccentBrush}" FontSize="14" FontWeight="Bold" Margin="0,0,0,20"/>
 
-                                <TextBlock Text="ПОСЛЕ ЗАПУСКА ИГРЫ" Foreground="#a1a1aa" Margin="0,0,0,10" FontSize="11" FontWeight="SemiBold"/>
+                                <TextBlock Text="{loc:Loc Main_AfterGameLaunch}" Foreground="{StaticResource KvantMutedTextBrush}" Margin="0,0,0,10" FontSize="11" FontWeight="SemiBold"/>
                                 <ComboBox x:Name="ComboLauncherBehavior" Height="40" VerticalContentAlignment="Center" SelectedIndex="0" Margin="0,0,0,10">
-                                    <ComboBoxItem Content="Закрыть KVANT Launcher"/>
-                                    <ComboBoxItem Content="Свернуть в трей"/>
-                                    <ComboBoxItem Content="Ничего не делать"/>
+                                    <ComboBoxItem Content="{loc:Loc Main_BehaviorClose}"/>
+                                    <ComboBoxItem Content="{loc:Loc Main_BehaviorMinimize}"/>
+                                    <ComboBoxItem Content="{loc:Loc Main_BehaviorNothing}"/>
                                 </ComboBox>
                             </StackPanel>
                         </Border>
 
-                        <Button Content="СОХРАНИТЬ ВСЁ"
-                                Click="BtnSettings_Click"
+                        <Border Background="{StaticResource KvantSurfaceBrush}" CornerRadius="12" Padding="25" BorderBrush="{StaticResource KvantBorderBrush}" BorderThickness="1" Margin="0,0,0,20">
+                            <StackPanel>
+                                <TextBlock Text="{loc:Loc Main_Language}" Foreground="{StaticResource KvantAccentBrush}" FontSize="14" FontWeight="Bold" Margin="0,0,0,20"/>
+
+                                <!-- Языки пишем в родном языке (так принято в ПО) — ключи не нужны -->
+                                <ComboBox x:Name="ComboLanguage" Height="40" VerticalContentAlignment="Center"
+                                          SelectionChanged="ComboLanguage_SelectionChanged">
+                                    <ComboBoxItem Content="Русский" Tag="ru"/>
+                                    <ComboBoxItem Content="English" Tag="en"/>
+                                </ComboBox>
+                            </StackPanel>
+                        </Border>
+
+                        <Button Content="{loc:Loc Main_SaveAll}"
+                                Click="BtnSaveSettings_Click"
                                 Height="50"
                                 FontSize="16"
                                 FontWeight="Bold"
@@ -1136,11 +1162,11 @@
             </Grid.RowDefinitions>
 
             <!-- Header -->
-            <Border Grid.Row="0" Background="#18181b" BorderBrush="#3f3f46" BorderThickness="0,0,0,1">
+            <Border Grid.Row="0" Background="{StaticResource KvantSurfaceBrush}" BorderBrush="{StaticResource KvantBorderLightBrush}" BorderThickness="0,0,0,1">
                 <Grid Margin="40,0">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Image Source="icon.png" Width="32" Height="32" Margin="0,0,15,0" RenderOptions.BitmapScalingMode="HighQuality"/>
-                        <TextBlock Text="О ПРОГРАММЕ" Foreground="#10b981" FontSize="20" FontWeight="Bold" VerticalAlignment="Center"/>
+                        <TextBlock Text="{loc:Loc Main_About}" Foreground="{StaticResource KvantAccentBrush}" FontSize="20" FontWeight="Bold" VerticalAlignment="Center"/>
                     </StackPanel>
                     <Button Content="✕" HorizontalAlignment="Right" VerticalAlignment="Center"
                             Style="{StaticResource SecondaryButtonStyle}" Click="BtnAbout_Close_Click" Width="40" Height="40" Padding="0" FontSize="18"/>
@@ -1157,47 +1183,37 @@
 
                     <!-- Left: About Info -->
                     <StackPanel Grid.Column="0" Margin="0,0,40,0">
-                        <Border Background="#18181b" CornerRadius="12" Padding="30" BorderBrush="#27272a" BorderThickness="1" Margin="0,0,0,20">
+                        <Border Background="{StaticResource KvantSurfaceBrush}" CornerRadius="12" Padding="30" BorderBrush="{StaticResource KvantBorderBrush}" BorderThickness="1" Margin="0,0,0,20">
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,15">
                                     <Image Source="icon.png" Width="64" Height="64" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,20,0"/>
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="KVANT Launcher" Foreground="White" FontSize="24" FontWeight="Bold"/>
-                                        <TextBlock Text="v1.2.0 Alpha" Foreground="#10b981" FontSize="14" Margin="0,4,0,0"/>
+                                        <TextBlock Text="v{x:Static local:MainWindow.CurrentVersion}" Foreground="{StaticResource KvantAccentBrush}" FontSize="14" Margin="0,4,0,0"/>
                                     </StackPanel>
                                 </StackPanel>
 
-                                <Border Background="#27272a" CornerRadius="8" Padding="20" Margin="0,10,0,0">
+                                <Border Background="{StaticResource KvantBorderBrush}" CornerRadius="8" Padding="20" Margin="0,10,0,0">
                                     <StackPanel>
-                                        <TextBlock Text="ЧТО ЭТО?" Foreground="#10b981" FontSize="12" FontWeight="Bold" Margin="0,0,0,10"/>
-                                        <TextBlock TextWrapping="Wrap" Foreground="#d4d4d8" FontSize="13" LineHeight="22">
-                                            KVANT Launcher — бесплатный, открытый лаунчер для Minecraft.
-                                            Создан для тех, кто хочет играть без вирусов, рекламы и лишних проблем.
-                                        </TextBlock>
+                                        <TextBlock Text="{loc:Loc Main_WhatIsThis}" Foreground="{StaticResource KvantAccentBrush}" FontSize="12" FontWeight="Bold" Margin="0,0,0,10"/>
+                                        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource KvantSecondaryTextBrush}" FontSize="13" LineHeight="22"
+                                                   Text="{loc:Loc Main_WhatIsThisBody}"/>
                                     </StackPanel>
                                 </Border>
 
-                                <Border Background="#27272a" CornerRadius="8" Padding="20" Margin="0,10,0,0">
+                                <Border Background="{StaticResource KvantBorderBrush}" CornerRadius="8" Padding="20" Margin="0,10,0,0">
                                     <StackPanel>
-                                        <TextBlock Text="ВОЗМОЖНОСТИ" Foreground="#10b981" FontSize="12" FontWeight="Bold" Margin="0,0,0,10"/>
-                                        <TextBlock TextWrapping="Wrap" Foreground="#a1a1aa" FontSize="13" LineHeight="22">
-                                            - Запуск всех версий Minecraft (Release, Snapshot, Alpha, Beta)
-• Forge / NeoForge / Fabric / OptiFine из коробки
-• Встроенная виртуальная сеть для LAN-игры
-• Авторизация: Microsoft, Ely.by, Офлайн
-• Кастомные скины
-• Авто-исправление конфликтов модов
-• Галерея скриншотов
-• Тёмная тема с эмerald-акцентом
-                                        </TextBlock>
+                                        <TextBlock Text="{loc:Loc Main_Features}" Foreground="{StaticResource KvantAccentBrush}" FontSize="12" FontWeight="Bold" Margin="0,0,0,10"/>
+                                        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource KvantMutedTextBrush}" FontSize="13" LineHeight="22"
+                                                   Text="{loc:Loc Main_FeaturesBody}"/>
                                     </StackPanel>
                                 </Border>
 
-                                <Border Background="#27272a" CornerRadius="8" Padding="20" Margin="0,10,0,0">
+                                <Border Background="{StaticResource KvantBorderBrush}" CornerRadius="8" Padding="20" Margin="0,10,0,0">
                                     <StackPanel>
-                                        <TextBlock Text="СОЗДАТЕЛЬ" Foreground="#10b981" FontSize="12" FontWeight="Bold" Margin="0,0,0,10"/>
-                                        <TextBlock TextWrapping="Wrap" Foreground="#d4d4d8" FontSize="13">
-                                            Создано <Run Foreground="#10b981" FontWeight="Bold">JohnAG</Run>
+                                        <TextBlock Text="{loc:Loc Main_Creator}" Foreground="{StaticResource KvantAccentBrush}" FontSize="12" FontWeight="Bold" Margin="0,0,0,10"/>
+                                        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource KvantSecondaryTextBrush}" FontSize="13">
+                                            <Run Text="{loc:Loc Main_CreatedBy}"/><Run Text="JohnAG" FontWeight="Bold" Foreground="{StaticResource KvantAccentBrush}"/>
                                         </TextBlock>
                                     </StackPanel>
                                 </Border>
@@ -1207,35 +1223,35 @@
 
                     <!-- Right: Support -->
                     <StackPanel Grid.Column="1">
-                        <Border Background="#18181b" CornerRadius="12" Padding="25" BorderBrush="#27272a" BorderThickness="1">
+                        <Border Background="{StaticResource KvantSurfaceBrush}" CornerRadius="12" Padding="25" BorderBrush="{StaticResource KvantBorderBrush}" BorderThickness="1">
                             <StackPanel>
-                                <TextBlock Text="ПОДДЕРЖАТЬ АВТОРА" Foreground="#10b981" FontSize="14" FontWeight="Bold" Margin="0,0,0,15"/>
-                                <TextBlock Text="Если лаунчер тебе нравится — можешь поддержать разработку. Каждый донат помогает добавлять новые фичи."
-                                           Foreground="#a1a1aa" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,20"/>
+                                <TextBlock Text="{loc:Loc Main_SupportAuthor}" Foreground="{StaticResource KvantAccentBrush}" FontSize="14" FontWeight="Bold" Margin="0,0,0,15"/>
+                                <TextBlock Text="{loc:Loc Main_SupportBody}"
+                                           Foreground="{StaticResource KvantMutedTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,20"/>
 
                                 <!-- TON -->
-                                <Border Background="#27272a" CornerRadius="8" Padding="15" Margin="0,0,0,12" BorderBrush="#3f3f46" BorderThickness="1">
+                                <Border Background="{StaticResource KvantBorderBrush}" CornerRadius="8" Padding="15" Margin="0,0,0,12" BorderBrush="{StaticResource KvantBorderLightBrush}" BorderThickness="1">
                                     <StackPanel>
-                                        <TextBlock Text="TON" Foreground="#10b981" FontSize="11" FontWeight="Bold" Margin="0,0,0,8"/>
+                                        <TextBlock Text="TON" Foreground="{StaticResource KvantAccentBrush}" FontSize="11" FontWeight="Bold" Margin="0,0,0,8"/>
                                         <Border Background="#1e1e21" CornerRadius="6" Padding="10">
                                             <TextBlock x:Name="TxtWalletTON" Text="UQC5Qz1XSnX5LCTnXqHOGNLDX_Duti0UbtY-iTEnIhI4ovjn"
-                                                       Foreground="#d4d4d8" FontSize="11" FontFamily="Consolas" TextWrapping="Wrap"
+                                                       Foreground="{StaticResource KvantSecondaryTextBrush}" FontSize="11" FontFamily="Consolas" TextWrapping="Wrap"
                                                        MouseLeftButtonDown="TxtWallet_Click"/>
                                         </Border>
-                                        <TextBlock Text="нажми чтобы скопировать" Foreground="#52525b" FontSize="10" Margin="0,6,0,0" FontStyle="Italic"/>
+                                        <TextBlock Text="{loc:Loc Main_ClickToCopy}" Foreground="#52525b" FontSize="10" Margin="0,6,0,0" FontStyle="Italic"/>
                                     </StackPanel>
                                 </Border>
 
                                 <!-- TRC20 -->
-                                <Border Background="#27272a" CornerRadius="8" Padding="15" BorderBrush="#3f3f46" BorderThickness="1">
+                                <Border Background="{StaticResource KvantBorderBrush}" CornerRadius="8" Padding="15" BorderBrush="{StaticResource KvantBorderLightBrush}" BorderThickness="1">
                                     <StackPanel>
-                                        <TextBlock Text="TRC20 (TRON)" Foreground="#10b981" FontSize="11" FontWeight="Bold" Margin="0,0,0,8"/>
+                                        <TextBlock Text="TRC20 (TRON)" Foreground="{StaticResource KvantAccentBrush}" FontSize="11" FontWeight="Bold" Margin="0,0,0,8"/>
                                         <Border Background="#1e1e21" CornerRadius="6" Padding="10">
                                             <TextBlock x:Name="TxtWalletTRC" Text="UQBDWJ0g8VLXa65Qct3V4a4SBLfwNNzMd0CBEz4GOr-OpKQP"
-                                                       Foreground="#d4d4d8" FontSize="11" FontFamily="Consolas" TextWrapping="Wrap"
+                                                       Foreground="{StaticResource KvantSecondaryTextBrush}" FontSize="11" FontFamily="Consolas" TextWrapping="Wrap"
                                                        MouseLeftButtonDown="TxtWallet_Click"/>
                                         </Border>
-                                        <TextBlock Text="нажми чтобы скопировать" Foreground="#52525b" FontSize="10" Margin="0,6,0,0" FontStyle="Italic"/>
+                                        <TextBlock Text="{loc:Loc Main_ClickToCopy}" Foreground="#52525b" FontSize="10" Margin="0,6,0,0" FontStyle="Italic"/>
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
@@ -1243,6 +1259,53 @@
                     </StackPanel>
                 </Grid>
             </ScrollViewer>
+        </Grid>
+
+        <!-- EULA Overlay (C8): показывается при первом запуске, пока не приняты
+             условия Minecraft. ZIndex=300 — выше AuthOverlay(100) и About(200). -->
+        <Grid x:Name="EulaOverlay" Background="#F00f0f12" Visibility="Collapsed" Grid.Row="1" Grid.ZIndex="300">
+            <Border Background="{StaticResource KvantBorderBrush}" CornerRadius="20" BorderBrush="{StaticResource KvantBorderLightBrush}" BorderThickness="1"
+                    VerticalAlignment="Center" HorizontalAlignment="Center" Width="560" MaxHeight="560" Padding="30">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Header -->
+                    <StackPanel Grid.Row="0" Margin="0,0,0,15">
+                        <TextBlock Text="{loc:Loc Main_FirstLaunch}" Foreground="{StaticResource KvantAccentBrush}" FontSize="11" FontWeight="Bold"
+                                   HorizontalAlignment="Center" Margin="0,0,0,6"/>
+                        <TextBlock Text="{loc:Loc Main_EulaTitle}" Foreground="White" FontSize="19" FontWeight="Bold"
+                                   HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"/>
+                    </StackPanel>
+
+                    <!-- Text -->
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="0,0,8,0">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc Main_EulaIntro}" TextWrapping="Wrap" Foreground="{StaticResource KvantSecondaryTextBrush}" FontSize="13" LineHeight="21" Margin="0,0,0,12"/>
+                            <TextBlock Text="{loc:Loc Main_EulaShort}" TextWrapping="Wrap" Foreground="{StaticResource KvantMutedTextBrush}" FontSize="12" LineHeight="19" Margin="0,0,0,8"/>
+                            <TextBlock Text="{loc:Loc Main_EulaBullet1}" TextWrapping="Wrap" Foreground="{StaticResource KvantSecondaryTextBrush}" FontSize="12.5" LineHeight="19" Margin="0,0,0,6"/>
+                            <TextBlock Text="{loc:Loc Main_EulaBullet2}" TextWrapping="Wrap" Foreground="{StaticResource KvantSecondaryTextBrush}" FontSize="12.5" LineHeight="19" Margin="0,0,0,6"/>
+                            <TextBlock Text="{loc:Loc Main_EulaBullet3}" TextWrapping="Wrap" Foreground="{StaticResource KvantSecondaryTextBrush}" FontSize="12.5" LineHeight="19" Margin="0,0,0,6"/>
+                            <TextBlock Text="{loc:Loc Main_EulaBullet4}" TextWrapping="Wrap" Foreground="{StaticResource KvantSecondaryTextBrush}" FontSize="12.5" LineHeight="19" Margin="0,0,0,6"/>
+                            <TextBlock Text="{loc:Loc Main_EulaBullet5}" TextWrapping="Wrap" Foreground="{StaticResource KvantSecondaryTextBrush}" FontSize="12.5" LineHeight="19" Margin="0,0,0,14"/>
+                            <Border Background="#1e293b" CornerRadius="8" Padding="12" BorderBrush="{StaticResource KvantBorderLightBrush}" BorderThickness="1" Margin="0,4,0,0">
+                                <TextBlock Text="{loc:Loc Main_EulaDisclaimer}" TextWrapping="Wrap" Foreground="#93c5fd" FontSize="12" LineHeight="18"/>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- Buttons -->
+                    <StackPanel Grid.Row="2" Margin="0,20,0,0">
+                        <Button x:Name="BtnEulaAccept" Content="{loc:Loc Main_EulaAccept}" Height="48" Click="BtnEulaAccept_Click"
+                                Background="{StaticResource KvantAccentBrush}" Foreground="White" FontWeight="Bold" FontSize="14"/>
+                        <Button Content="{loc:Loc Main_EulaDecline}" Height="40" Margin="0,10,0,0" Click="BtnEulaDecline_Click"
+                                Style="{StaticResource SecondaryButtonStyle}" Opacity="0.7"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
         </Grid>
     </Grid>
 </Window>

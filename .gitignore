@@ -28,6 +28,9 @@ minecraft/
 KVANT_Launcher_Setup.exe
 Installer/
 
+# D4: артефакт релиза — генерируется CI, в git не хранится
+SHA256SUMS.txt
+
 # OS files
 Thumbs.db
 Desktop.ini

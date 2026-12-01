@@ -16,6 +16,32 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # C2: версия читается РОВНО ОДИН раз из единственного источника правды
+      # (CurrentVersion в MainWindow.xaml.cs) и идёт во все шаги: publish,
+      # установщик, SHA256SUMS.txt и манифест обновления update_info.json.
+      # Тег релиза обязан совпадать с CurrentVersion — иначе шаг падает,
+      # а не выпускает релиз с разъехавшимися версиями.
+      - name: Read version (CurrentVersion — единственный источник)
+        id: version
+        shell: pwsh
+        run: |
+          $cs = Get-Content MainWindow.xaml.cs -Raw
+          if ($cs -notmatch 'CurrentVersion\s*=\s*"([^"]+)"') { throw 'CurrentVersion not found in MainWindow.xaml.cs' }
+          $version = $Matches[1].Trim()
+          if ($version -notmatch '^(\d+(?:\.\d+)*)') { throw "CurrentVersion has no numeric part: '$version'" }
+          $numeric = $Matches[1]
+
+          $tagNorm = ($env:GITHUB_REF_NAME -replace '^v','' -replace '[ _]','-').ToLowerInvariant()
+          $verNorm = ($version -replace '[ _]','-').ToLowerInvariant()
+          if ($tagNorm -ne $verNorm) {
+            throw "Тег '$($env:GITHUB_REF_NAME)' не совпадает с CurrentVersion '$version'. Обновите CurrentVersion (и только её) перед релизом."
+          }
+
+          "VERSION=$version" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "VERSION_NUMERIC=$numeric" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "VERSION_INSTALLER=$(($version -replace '\s','_'))" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          Write-Host "version=$version numeric=$numeric tag=$($env:GITHUB_REF_NAME)"
+
       - name: Setup .NET 8
         uses: actions/setup-dotnet@v4
         with:
@@ -23,8 +49,10 @@ jobs:
 
       # Выходные файлы попадают в bin\Release\net8.0-windows\win-x64\publish\
       # setup.iss ([Files]) ссылается именно на этот путь.
+      # -p:Version/-p:InformationalVersion: метаданные exe берутся из того же
+      # CurrentVersion, что и всё остальное (см. шаг Read version).
       - name: Publish (Release, win-x64)
-        run: dotnet publish -c Release -r win-x64
+        run: dotnet publish -c Release -r win-x64 -p:Version=$env:VERSION_NUMERIC -p:InformationalVersion="$env:VERSION"
         shell: pwsh
 
       - name: Install Inno Setup
@@ -40,7 +68,7 @@ jobs:
             "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
           ) | Where-Object { Test-Path $_ } | Select-Object -First 1
           if (-not $iscc) { throw 'ISCC.exe not found' }
-          & $iscc setup.iss
+          & $iscc "/DAppVersion=$env:VERSION_INSTALLER" setup.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed with code $LASTEXITCODE" }
 
       - name: Generate SHA256SUMS.txt
@@ -50,7 +78,7 @@ jobs:
           if (-not (Test-Path $installer)) { throw "$installer not found" }
           $hash = (Get-FileHash -Algorithm SHA256 $installer).Hash.ToLower()
           $size = (Get-Item $installer).Length
-          $version = (Select-String -Path setup.iss -Pattern '^AppVersion=(.+)$').Matches[0].Groups[1].Value
+          $version = $env:VERSION
           $lines = @(
             "# KVANT Launcher $version - SHA-256 sums",
             "# Generated: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')",
@@ -90,19 +118,21 @@ jobs:
       # Лаунчер сверяет этот хеш ДО запуска установщика — иначе самообновление небезопасно.
       - name: Publish update manifest (update_info.json)
         shell: pwsh
-        continue-on-error: true
+        # Шаг ОБЯЗАТЕЛЬНЫЙ (убран continue-on-error): без него релиз мог молча уйти
+        # с манифестом без Sha256 — все пользователи получали запрос
+        # «Установить без проверки SHA-256?». Ошибка шага = релиз не готов.
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $repo = $env:GITHUB_REPOSITORY
           $tag  = $env:GITHUB_REF_NAME
 
-          # Версия берётся из единственного источника правды — CurrentVersion в MainWindow.xaml.cs
-          $cs = Get-Content MainWindow.xaml.cs -Raw
-          if ($cs -notmatch 'CurrentVersion\s*=\s*"([^"]+)"') { throw 'CurrentVersion not found in MainWindow.xaml.cs' }
-          $version = $Matches[1]
+          # C2: версия уже прочитана на первом шаге из CurrentVersion
+          $version = $env:VERSION
+          if (-not $version) { throw 'VERSION is not set (шаг Read version не выполнился?)' }
 
           $hash = (Get-FileHash -Algorithm SHA256 'Installer\KVANT_Launcher_Setup.exe').Hash.ToLower()
+          if ($hash -notmatch '^[0-9a-f]{64}$') { throw "SHA256 of installer is invalid: '$hash'" }
           $url  = "https://github.com/$repo/releases/download/$tag/KVANT_Launcher_Setup.exe"
 
           $notes = (gh release view $tag --repo $repo --json body -q .body 2>$null)

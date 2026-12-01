@@ -17,11 +17,24 @@ public static class LauncherLog
             "KVANTLauncher", "logs", "launcher_errors.log");
 
     public static void Error(string message, Exception? ex = null)
+        => Write("ERROR", message, ex);
+
+    /// <summary>Информационное событие (запуск, миграция данных).</summary>
+    public static void Info(string message)
+        => Write("INFO", message);
+
+    /// <summary>Предупреждение: не критично, но пользователь/поддержка должны знать.</summary>
+    public static void Warn(string message, Exception? ex = null)
+        => Write("WARN", message, ex);
+
+    private static void Write(string level, string message, Exception? ex = null)
     {
         try
         {
-            string entry = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}";
-            if (ex != null) entry += $" - {ex.GetType().Name}: {ex.Message}";
+            string entry = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] [{level}] {message}";
+            // Полный стек с inner-исключениями: одна строка "{Type}: {Message}"
+            // не позволяет диагностировать причину (так потерялся корень XamlParseException).
+            if (ex != null) entry += $" - {ex}";
 
             lock (_lock)
             {

@@ -1,0 +1,26 @@
+# D2: базовый .editorconfig — единый стиль для редакторов и IDE.
+# Не включает EnforceCodeStyleInBuild: стиль не должен ронять сборку лаунчера.
+
+root = true
+
+[*]
+charset = utf-8
+end_of_line = crlf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{csproj,props,targets,xml,config,nuspec,resx,xaml}]
+indent_size = 2
+
+[*.{yml,yaml,json}]
+indent_size = 2
+
+[*.md]
+trim_trailing_whitespace = false
+
+[*.cs]
+# Основная диагностика — включается в IDE и при анализаторах
+dotnet_diagnostic.CA1416.severity = none   # платформенные предупреждения WPF/WinForms избыточны
+dotnet_diagnostic.IDE0005.severity = none  # не заставляем чистить using в легаси-файлах

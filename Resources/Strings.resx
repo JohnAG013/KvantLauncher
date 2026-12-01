@@ -1,0 +1,1028 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  L7: нейтральный .resx = English (выбор по договорённости: en по умолчанию).
+  Русский — отдельный файл Strings.ru.resx (satellite).
+  Ключи стабильные: сначала пишем их здесь, перевод — в русский файл.
+-->
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+
+  <!-- ===== ElyLoginWindow ===== -->
+  <data name="ElyLogin_Title" xml:space="preserve">
+    <value>Ely.by Sign In</value>
+  </data>
+  <data name="ElyLogin_Authorization" xml:space="preserve">
+    <value>AUTHORIZATION</value>
+  </data>
+  <data name="ElyLogin_Subtitle" xml:space="preserve">
+    <value>Enter your account credentials</value>
+  </data>
+  <data name="ElyLogin_EmailLabel" xml:space="preserve">
+    <value>EMAIL OR NICKNAME</value>
+  </data>
+  <data name="ElyLogin_PasswordLabel" xml:space="preserve">
+    <value>PASSWORD</value>
+  </data>
+  <data name="ElyLogin_LoginButton" xml:space="preserve">
+    <value>SIGN IN</value>
+  </data>
+  <data name="ElyLogin_CancelButton" xml:space="preserve">
+    <value>CANCEL</value>
+  </data>
+  <data name="ElyLogin_Loading" xml:space="preserve">
+    <value>Checking credentials...</value>
+  </data>
+  <data name="ElyLogin_FillAllFields" xml:space="preserve">
+    <value>Fill in all fields!</value>
+  </data>
+  <data name="ElyLogin_BadResponse" xml:space="preserve">
+    <value>Error: Invalid response format from Ely.by</value>
+  </data>
+  <data name="ElyLogin_WrongPassword" xml:space="preserve">
+    <value>Invalid login or password</value>
+  </data>
+  <data name="ElyLogin_UnexpectedContent" xml:space="preserve">
+    <value>Ely.by server responded with unexpected content (HTTP {0}). This is often a service block by your provider or region — check access to authserver.ely.by.</value>
+  </data>
+  <data name="ElyLogin_ErrorPrefix" xml:space="preserve">
+    <value>Error: {0}</value>
+  </data>
+  <data name="ElyLogin_NetworkError" xml:space="preserve">
+    <value>Network error: {0}</value>
+  </data>
+
+  <!-- ===== ServerWindow ===== -->
+  <data name="Server_Overlay" xml:space="preserve">
+    <value>Always on top</value>
+  </data>
+  <data name="Server_IpDetecting" xml:space="preserve">
+    <value>Detecting…</value>
+  </data>
+  <data name="Server_Copy" xml:space="preserve">
+    <value>Copy</value>
+  </data>
+  <data name="Server_RealIpEmpty" xml:space="preserve">
+    <value>Real IP: —</value>
+  </data>
+  <data name="Server_RealIpLoading" xml:space="preserve">
+    <value>Real IP: loading…</value>
+  </data>
+  <data name="Server_RealIp" xml:space="preserve">
+    <value>Real IP: {0}</value>
+  </data>
+  <data name="Server_CreateNetwork" xml:space="preserve">
+    <value>Create a private network</value>
+  </data>
+  <data name="Server_JoinFriend" xml:space="preserve">
+    <value>Join a friend's network</value>
+  </data>
+  <data name="Server_NetworkName" xml:space="preserve">
+    <value>NETWORK NAME</value>
+  </data>
+  <data name="Server_AccessKey" xml:space="preserve">
+    <value>ACCESS KEY</value>
+  </data>
+  <data name="Server_OpenInternet" xml:space="preserve">
+    <value>OPEN ACCESS TO THE INTERNET</value>
+  </data>
+  <data name="Server_Back" xml:space="preserve">
+    <value>Back</value>
+  </data>
+  <data name="Server_NetworkId" xml:space="preserve">
+    <value>NETWORK ID (TARGET)</value>
+  </data>
+  <data name="Server_EstablishLink" xml:space="preserve">
+    <value>ESTABLISH LINK</value>
+  </data>
+  <data name="Server_YourAddress" xml:space="preserve">
+    <value>YOUR ADDRESS FOR FRIENDS:</value>
+  </data>
+  <data name="Server_Participants" xml:space="preserve">
+    <value>NETWORK PARTICIPANTS</value>
+  </data>
+  <data name="Server_LeaveNetwork" xml:space="preserve">
+    <value>LEAVE THE NETWORK</value>
+  </data>
+  <data name="Server_KeyTooShort" xml:space="preserve">
+    <value>The access key must be at least 4 characters.</value>
+  </data>
+  <data name="Server_StartingServer" xml:space="preserve">
+    <value>STARTING SERVER...</value>
+  </data>
+  <data name="Server_HubStartFailed" xml:space="preserve">
+    <value>Failed to start the local network server.
+Details: logs/launcher_errors.log</value>
+  </data>
+  <data name="Server_UpnpFailed" xml:space="preserve">
+    <value>Failed to automatically forward ports via UPnP.
+Check whether UPnP is enabled in your router settings.
+
+LAN connections will keep working.</value>
+  </data>
+  <data name="Server_ConnectOwnFailed" xml:space="preserve">
+    <value>Failed to connect to the local network server.
+Details: logs/launcher_errors.log</value>
+  </data>
+  <data name="Server_EnterHostIp" xml:space="preserve">
+    <value>Enter the host IP (network ID)</value>
+  </data>
+  <data name="Server_EnterKey" xml:space="preserve">
+    <value>Enter the access key — the network owner gives it out.</value>
+  </data>
+  <data name="Server_Connecting" xml:space="preserve">
+    <value>CONNECTING...</value>
+  </data>
+  <data name="Server_ConnectFailed" xml:space="preserve">
+    <value>Failed to connect to the network.
+
+Check:
+• the host IP is entered correctly;
+• the access key matches the host's key;
+• the host started the network and the firewall is not blocking port {0}.</value>
+  </data>
+  <data name="Server_RoomKeyLine" xml:space="preserve">
+    <value>ACCESS KEY: {0} — share it with your friends</value>
+  </data>
+  <data name="Server_RealIpCopied" xml:space="preserve">
+    <value>Real IP copied!</value>
+  </data>
+  <data name="Server_You" xml:space="preserve">
+    <value>{0} (You)</value>
+  </data>
+  <data name="Server_ErrorTitle" xml:space="preserve">
+    <value>Error</value>
+  </data>
+  <data name="Server_UpnpErrorTitle" xml:space="preserve">
+    <value>UPnP error</value>
+  </data>
+  <data name="Server_ConnectErrorTitle" xml:space="preserve">
+    <value>Connection error</value>
+  </data>
+
+  <!-- ===== MainWindow: галерея и просмотр скриншотов ===== -->
+  <data name="Main_GalleryTitle" xml:space="preserve">
+    <value>SCREENSHOT GALLERY</value>
+  </data>
+  <data name="Main_TooltipDeleteScreenshot" xml:space="preserve">
+    <value>Delete screenshot</value>
+  </data>
+  <data name="Main_TooltipCopyClipboard" xml:space="preserve">
+    <value>Copy to clipboard</value>
+  </data>
+  <data name="Main_TooltipClose" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="Main_Zoom" xml:space="preserve">
+    <value>ZOOM:</value>
+  </data>
+
+  <!-- ===== MainWindow: нижняя панель ===== -->
+  <data name="Main_TooltipFolders" xml:space="preserve">
+    <value>Minecraft folders</value>
+  </data>
+  <data name="Main_MenuScreenshots" xml:space="preserve">
+    <value>Screenshots</value>
+  </data>
+  <data name="Main_MenuMods" xml:space="preserve">
+    <value>Mods</value>
+  </data>
+  <data name="Main_MenuRestoreMods" xml:space="preserve">
+    <value>Re-enable disabled mods</value>
+  </data>
+  <data name="Main_MenuShaders" xml:space="preserve">
+    <value>Shaders</value>
+  </data>
+  <data name="Main_MenuMainFolder" xml:space="preserve">
+    <value>Game folder</value>
+  </data>
+  <data name="Main_TooltipSettings" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="Main_TooltipGallery" xml:space="preserve">
+    <value>Screenshot gallery</value>
+  </data>
+  <data name="Main_TooltipNetwork" xml:space="preserve">
+    <value>Multiplayer / Servers</value>
+  </data>
+  <data name="Main_TooltipChangeSkin" xml:space="preserve">
+    <value>Change skin</value>
+  </data>
+  <data name="Main_Nickname" xml:space="preserve">
+    <value>NICKNAME</value>
+  </data>
+  <data name="Main_Account" xml:space="preserve">
+    <value>ACCOUNT</value>
+  </data>
+  <data name="Main_Login" xml:space="preserve">
+    <value>SIGN IN</value>
+  </data>
+  <data name="Main_Version" xml:space="preserve">
+    <value>VERSION</value>
+  </data>
+  <data name="Main_VerifyFiles" xml:space="preserve">
+    <value>VERIFY FILES</value>
+  </data>
+  <data name="Main_VerifyFilesTooltip" xml:space="preserve">
+    <value>Check that all files of the selected version are present and intact; re-download missing or broken ones</value>
+  </data>
+  <data name="Main_Play" xml:space="preserve">
+    <value>PLAY</value>
+  </data>
+  <data name="Main_StatusReady" xml:space="preserve">
+    <value>Ready</value>
+  </data>
+
+  <!-- ===== MainWindow: выбор способа входа ===== -->
+  <data name="Main_AuthChoiceTitle" xml:space="preserve">
+    <value>CHOOSE SIGN-IN METHOD</value>
+  </data>
+  <data name="Main_MicrosoftAuth" xml:space="preserve">
+    <value>Microsoft account (Premium)</value>
+  </data>
+  <data name="Main_MicrosoftAuthTooltip" xml:space="preserve">
+    <value>Sign in through the official Minecraft/Microsoft site</value>
+  </data>
+  <data name="Main_ElyAuth" xml:space="preserve">
+    <value>Ely.by account (Skins)</value>
+  </data>
+  <data name="Main_ElyAuthTooltip" xml:space="preserve">
+    <value>Sign in through the Ely.by skin system (free)</value>
+  </data>
+  <data name="Main_OfflineAuth" xml:space="preserve">
+    <value>Offline mode (Nickname)</value>
+  </data>
+  <data name="Main_OfflineAuthTooltip" xml:space="preserve">
+    <value>Local mode without a password (for offline servers)</value>
+  </data>
+  <data name="Main_Close" xml:space="preserve">
+    <value>CLOSE</value>
+  </data>
+  <data name="Main_LoggedInAs" xml:space="preserve">
+    <value>SIGNED IN AS</value>
+  </data>
+  <data name="Main_SwitchAccount" xml:space="preserve">
+    <value>SWITCH ACCOUNT</value>
+  </data>
+  <data name="Main_Logout" xml:space="preserve">
+    <value>SIGN OUT</value>
+  </data>
+
+  <!-- ===== MainWindow: настройки ===== -->
+  <data name="Main_Settings" xml:space="preserve">
+    <value>SETTINGS</value>
+  </data>
+  <data name="Main_Performance" xml:space="preserve">
+    <value>PERFORMANCE</value>
+  </data>
+  <data name="Main_RamAllocation" xml:space="preserve">
+    <value>MEMORY ALLOCATION (RAM)</value>
+  </data>
+  <data name="Main_FastLaunch" xml:space="preserve">
+    <value>Fast launch (skip file integrity check)</value>
+  </data>
+  <data name="Main_AutoOptimize" xml:space="preserve">
+    <value>AUTOMATIC OPTIMIZATION</value>
+  </data>
+  <data name="Main_AutoOptimizeTooltip" xml:space="preserve">
+    <value>The launcher will pick the best settings for your hardware</value>
+  </data>
+  <data name="Main_About" xml:space="preserve">
+    <value>ABOUT</value>
+  </data>
+  <data name="Main_AboutDescription" xml:space="preserve">
+    <value>KVANT Launcher — a free Minecraft launcher made with love for the community.</value>
+  </data>
+  <data name="Main_MoreInfo" xml:space="preserve">
+    <value>MORE INFO / SUPPORT THE AUTHOR</value>
+  </data>
+  <data name="Main_MoreInfoTooltip" xml:space="preserve">
+    <value>About the program and ways to support it</value>
+  </data>
+  <data name="Main_VersionDisplay" xml:space="preserve">
+    <value>VERSION VISIBILITY</value>
+  </data>
+  <data name="Main_ShowSnapshots" xml:space="preserve">
+    <value>Snapshot series</value>
+  </data>
+  <data name="Main_ShowOld" xml:space="preserve">
+    <value>Alpha and Beta versions</value>
+  </data>
+  <data name="Main_LauncherBehavior" xml:space="preserve">
+    <value>LAUNCHER BEHAVIOR</value>
+  </data>
+  <data name="Main_AfterGameLaunch" xml:space="preserve">
+    <value>AFTER LAUNCHING THE GAME</value>
+  </data>
+  <data name="Main_BehaviorClose" xml:space="preserve">
+    <value>Close KVANT Launcher</value>
+  </data>
+  <data name="Main_BehaviorMinimize" xml:space="preserve">
+    <value>Minimize to tray</value>
+  </data>
+  <data name="Main_BehaviorNothing" xml:space="preserve">
+    <value>Do nothing</value>
+  </data>
+  <data name="Main_SaveAll" xml:space="preserve">
+    <value>SAVE ALL</value>
+  </data>
+  <data name="Main_Language" xml:space="preserve">
+    <value>INTERFACE LANGUAGE</value>
+  </data>
+
+  <!-- ===== MainWindow: окно «О программе» ===== -->
+  <data name="Main_WhatIsThis" xml:space="preserve">
+    <value>WHAT IS THIS?</value>
+  </data>
+  <data name="Main_WhatIsThisBody" xml:space="preserve">
+    <value>KVANT Launcher — a free, open-source Minecraft launcher.
+Made for those who want to play without viruses, ads and extra hassle.</value>
+  </data>
+  <data name="Main_Features" xml:space="preserve">
+    <value>FEATURES</value>
+  </data>
+  <data name="Main_FeaturesBody" xml:space="preserve">
+    <value>- Launches every Minecraft version (Release, Snapshot, Alpha, Beta)
+• Forge / NeoForge / Fabric / OptiFine out of the box
+• Built-in virtual network for LAN play
+• Sign-in: Microsoft, Ely.by, Offline
+• Custom skins
+• Automatic mod conflict fixing
+• Screenshot gallery
+• Dark theme with an emerald accent</value>
+  </data>
+  <data name="Main_Creator" xml:space="preserve">
+    <value>CREATOR</value>
+  </data>
+  <data name="Main_CreatedBy" xml:space="preserve">
+    <value>Made by </value>
+  </data>
+  <data name="Main_SupportAuthor" xml:space="preserve">
+    <value>SUPPORT THE AUTHOR</value>
+  </data>
+  <data name="Main_SupportBody" xml:space="preserve">
+    <value>If you like the launcher, you can support its development. Every donation helps add new features.</value>
+  </data>
+  <data name="Main_ClickToCopy" xml:space="preserve">
+    <value>click to copy</value>
+  </data>
+
+  <!-- ===== MainWindow: EULA (первый запуск) ===== -->
+  <data name="Main_FirstLaunch" xml:space="preserve">
+    <value>FIRST RUN</value>
+  </data>
+  <data name="Main_EulaTitle" xml:space="preserve">
+    <value>Minecraft License Agreement</value>
+  </data>
+  <data name="Main_EulaIntro" xml:space="preserve">
+    <value>Minecraft is a Mojang Studios (Microsoft) product. Before playing, you must accept the terms of use: https://aka.ms/MinecraftEULA</value>
+  </data>
+  <data name="Main_EulaShort" xml:space="preserve">
+    <value>The short version:</value>
+  </data>
+  <data name="Main_EulaBullet1" xml:space="preserve">
+    <value>• You bought the game from Mojang/Microsoft or an authorized seller — pirated copies are prohibited.</value>
+  </data>
+  <data name="Main_EulaBullet2" xml:space="preserve">
+    <value>• You may not sell, rent or resell the game itself or parts of it.</value>
+  </data>
+  <data name="Main_EulaBullet3" xml:space="preserve">
+    <value>• Your content (mods, screenshots, maps) is yours — you can do almost anything with it except selling Minecraft itself.</value>
+  </data>
+  <data name="Main_EulaBullet4" xml:space="preserve">
+    <value>• Online services and servers are governed by Mojang's separate rules.</value>
+  </data>
+  <data name="Main_EulaBullet5" xml:space="preserve">
+    <value>• Mojang may release updates — they are part of the game.</value>
+  </data>
+  <data name="Main_EulaDisclaimer" xml:space="preserve">
+    <value>This is a summary, not a legal document. The full text of the agreement is on Mojang's official site: aka.ms/MinecraftEULA</value>
+  </data>
+  <data name="Main_EulaAccept" xml:space="preserve">
+    <value>ACCEPT AND PLAY</value>
+  </data>
+  <data name="Main_EulaDecline" xml:space="preserve">
+    <value>DECLINE</value>
+  </data>
+
+  <!-- ===== MainWindow: статус-бар (TxtStatus / TxtStatusFlash) ===== -->
+  <data name="Status_SkinLoaded" xml:space="preserve">
+    <value>Skin loaded</value>
+  </data>
+  <data name="Status_AcceptEula" xml:space="preserve">
+    <value>Accept the license agreement to start the game</value>
+  </data>
+  <data name="Status_SettingsNotSaved" xml:space="preserve">
+    <value>⚠ Settings were not saved — see the log for details</value>
+  </data>
+  <data name="Status_SettingsSaved" xml:space="preserve">
+    <value>Settings saved</value>
+  </data>
+  <data name="Status_LoadingVersions" xml:space="preserve">
+    <value>Loading version list...</value>
+  </data>
+  <data name="Status_MojangOffline" xml:space="preserve">
+    <value>Network error: Mojang servers are unavailable. Check your internet or DNS.</value>
+  </data>
+  <data name="Status_EmptyVersionList" xml:space="preserve">
+    <value>The version list is empty</value>
+  </data>
+  <data name="Status_DisplayError" xml:space="preserve">
+    <value>Display error: {0}</value>
+  </data>
+  <data name="Status_Optimized" xml:space="preserve">
+    <value>Settings optimized</value>
+  </data>
+  <data name="Status_SignedOut" xml:space="preserve">
+    <value>Signed out</value>
+  </data>
+  <data name="Status_MicrosoftAuth" xml:space="preserve">
+    <value>Microsoft sign-in...</value>
+  </data>
+  <data name="Status_MicrosoftAuthError" xml:space="preserve">
+    <value>Microsoft sign-in failed</value>
+  </data>
+  <data name="Status_CheckingElySession" xml:space="preserve">
+    <value>Checking Ely.by session...</value>
+  </data>
+  <data name="Status_CheckingMsSession" xml:space="preserve">
+    <value>Checking Microsoft session...</value>
+  </data>
+  <data name="Status_SwitchedOffline" xml:space="preserve">
+    <value>Switched to offline mode</value>
+  </data>
+  <data name="Status_LaunchCancelRequested" xml:space="preserve">
+    <value>Cancelling launch...</value>
+  </data>
+  <data name="Status_CheckRunning" xml:space="preserve">
+    <value>File check in progress — wait for it to finish or cancel it</value>
+  </data>
+  <data name="Status_LaunchCancelled" xml:space="preserve">
+    <value>Launch cancelled</value>
+  </data>
+  <data name="Status_Error" xml:space="preserve">
+    <value>Error</value>
+  </data>
+  <data name="Status_EulaAccepted" xml:space="preserve">
+    <value>Agreement accepted — you can play</value>
+  </data>
+  <data name="Status_EulaNotSaved" xml:space="preserve">
+    <value>Agreement accepted but not saved to config — log: {0}</value>
+  </data>
+  <data name="Status_CheckCancelling" xml:space="preserve">
+    <value>Cancelling check...</value>
+  </data>
+  <data name="Status_LaunchRunning" xml:space="preserve">
+    <value>The game is launching — wait for it to finish</value>
+  </data>
+  <data name="Status_CheckCancelled" xml:space="preserve">
+    <value>File check cancelled</value>
+  </data>
+  <data name="Status_CheckError" xml:space="preserve">
+    <value>File check failed — see the log for details</value>
+  </data>
+  <data name="Status_OptiFineInstalling" xml:space="preserve">
+    <value>Installing OptiFine...</value>
+  </data>
+  <data name="Status_OptiFineError" xml:space="preserve">
+    <value>OptiFine error: {0}</value>
+  </data>
+  <data name="Status_JavaShaFail" xml:space="preserve">
+    <value>Java: file failed the SHA-256 check</value>
+  </data>
+  <data name="Status_ReloginMicrosoft" xml:space="preserve">
+    <value>You need to sign in to your Microsoft account again</value>
+  </data>
+  <data name="Status_SkinSystemCheck" xml:space="preserve">
+    <value>Checking the skin system...</value>
+  </data>
+  <data name="Status_ProfileSync" xml:space="preserve">
+    <value>Syncing profile...</value>
+  </data>
+  <data name="Status_PreparingFiles" xml:space="preserve">
+    <value>Preparing files...</value>
+  </data>
+  <data name="Status_FastLaunchSkipped" xml:space="preserve">
+    <value>Fast launch: file check skipped</value>
+  </data>
+  <data name="Status_LaunchingMinecraft" xml:space="preserve">
+    <value>Launching Minecraft...</value>
+  </data>
+  <data name="Status_GameRunning" xml:space="preserve">
+    <value>Game is running!</value>
+  </data>
+  <data name="Status_GameClosed" xml:space="preserve">
+    <value>Game closed</value>
+  </data>
+  <data name="Status_DownloadingUpdate" xml:space="preserve">
+    <value>Downloading update...</value>
+  </data>
+  <data name="Status_UpdateShaMismatch" xml:space="preserve">
+    <value>Update rejected: SHA-256 mismatch</value>
+  </data>
+  <data name="Status_UpdateInstallerFailed" xml:space="preserve">
+    <value>Failed to start the update installer</value>
+  </data>
+  <data name="Status_UpdateCheckError" xml:space="preserve">
+    <value>Update check failed</value>
+  </data>
+  <data name="Status_ModApiConnecting" xml:space="preserve">
+    <value>Connecting to the mods API...</value>
+  </data>
+  <data name="Status_CslInstalling" xml:space="preserve">
+    <value>Installing the skin patch (CSL)...</value>
+  </data>
+  <data name="Status_SkinSystemLoading" xml:space="preserve">
+    <value>Loading the skin system...</value>
+  </data>
+
+  <!-- ===== MainWindow: динамические статусы ===== -->
+  <data name="Status_SkinLoadingEly" xml:space="preserve">
+    <value>Loading Ely.by skin: {0}...</value>
+  </data>
+  <data name="Status_SkinLoadingImage" xml:space="preserve">
+    <value>Loading image: {0}...</value>
+  </data>
+  <data name="Status_DisabledMods" xml:space="preserve">
+    <value>⚠ {0} mod(s) disabled by the last attempt — Show</value>
+  </data>
+  <data name="Status_SettingsNotSavedLog" xml:space="preserve">
+    <value>⚠ Settings were not saved{0} — log: {1}</value>
+  </data>
+  <data name="Status_LoggedInAs" xml:space="preserve">
+    <value>Signed in: {0}</value>
+  </data>
+  <data name="Status_LoggedInEly" xml:space="preserve">
+    <value>Signed in via Ely.by: {0}</value>
+  </data>
+  <data name="Status_RestoredMods" xml:space="preserve">
+    <value>Restored {0} mod(s)</value>
+  </data>
+  <data name="Status_CheckFilesVersion" xml:space="preserve">
+    <value>Checking files of {0}...</value>
+  </data>
+  <data name="Status_CheckFilesProgress" xml:space="preserve">
+    <value>Checking {0}: {1}/{2}</value>
+  </data>
+  <data name="Status_CheckFilesDoneDownloaded" xml:space="preserve">
+    <value>Check complete: {0} files, {1} MB downloaded</value>
+  </data>
+  <data name="Status_CheckFilesDoneClean" xml:space="preserve">
+    <value>Check complete: {0} files — no corruption found</value>
+  </data>
+  <data name="Status_FabricInstalling" xml:space="preserve">
+    <value>Installing Fabric for {0}...</value>
+  </data>
+  <data name="Status_FabricInstalled" xml:space="preserve">
+    <value>Fabric {0} installed!</value>
+  </data>
+  <data name="Status_QuiltInstalling" xml:space="preserve">
+    <value>Installing Quilt for {0}...</value>
+  </data>
+  <data name="Status_QuiltInstalled" xml:space="preserve">
+    <value>Quilt {0} installed!</value>
+  </data>
+  <data name="Status_NeoforgeSearching" xml:space="preserve">
+    <value>Looking for NeoForge for {0}...</value>
+  </data>
+  <data name="Status_NeoforgeInstallerDownloading" xml:space="preserve">
+    <value>Downloading NeoForge installer {0}...</value>
+  </data>
+  <data name="Status_NeoforgeInstalling" xml:space="preserve">
+    <value>Installing NeoForge {0}...</value>
+  </data>
+  <data name="Status_NeoforgeInstalled" xml:space="preserve">
+    <value>NeoForge {0} installed!</value>
+  </data>
+  <data name="Status_OptiFineSearching" xml:space="preserve">
+    <value>Looking for OptiFine for {0}...</value>
+  </data>
+  <data name="Status_DownloadingFile" xml:space="preserve">
+    <value>Downloading {0}...</value>
+  </data>
+  <data name="Status_OptiFineInstalled" xml:space="preserve">
+    <value>OptiFine {0} installed!</value>
+  </data>
+  <data name="Status_JavaDownloading" xml:space="preserve">
+    <value>Downloading Java {0}...</value>
+  </data>
+  <data name="Status_JavaDownloadingProgress" xml:space="preserve">
+    <value>Downloading Java {0}... {1}%</value>
+  </data>
+  <data name="Status_JavaExtracting" xml:space="preserve">
+    <value>Extracting Java {0}...</value>
+  </data>
+  <data name="Status_JavaInstalled" xml:space="preserve">
+    <value>Java {0} installed!</value>
+  </data>
+  <data name="Status_JavaDownloadError" xml:space="preserve">
+    <value>Java download error: {0}</value>
+  </data>
+  <data name="Status_ForgeInstalling" xml:space="preserve">
+    <value>Installing Forge for {0}... (this may take a few minutes)</value>
+  </data>
+  <data name="Status_ForgeInstalled" xml:space="preserve">
+    <value>Forge {0} installed!</value>
+  </data>
+  <data name="Status_JavaNotFound" xml:space="preserve">
+    <value>Could not find or download Java {0}</value>
+  </data>
+  <data name="Status_AutofixAttempt" xml:space="preserve">
+    <value>Auto-fix: attempt {0}/5...</value>
+  </data>
+  <data name="Status_GameExitCode" xml:space="preserve">
+    <value>Game exited with code {0} — log: {1}</value>
+  </data>
+  <data name="Status_UpdateProgress" xml:space="preserve">
+    <value>Downloading update... {0}%</value>
+  </data>
+  <data name="Status_ScreenshotCopiedToClipboard" xml:space="preserve">
+    <value>Screenshot copied to clipboard: {0}</value>
+  </data>
+  <data name="Status_ScreenshotCopied" xml:space="preserve">
+    <value>Screenshot copied: {0}</value>
+  </data>
+  <data name="Status_SessionExpiredMs" xml:space="preserve">
+    <value>You need to sign in to your Microsoft account again</value>
+  </data>
+  <data name="Status_SessionExpiredEly" xml:space="preserve">
+    <value>Ely.by session expired — you need to sign in again</value>
+  </data>
+  <data name="Msg_FolderCreated" xml:space="preserve">
+    <value>Folder {0} created</value>
+  </data>
+  <data name="Msg_FolderOpened" xml:space="preserve">
+    <value>Opened folder: {0}</value>
+  </data>
+
+  <!-- ===== MainWindow: кнопки (переключаемые подписи) ===== -->
+  <data name="Main_Cancel" xml:space="preserve">
+    <value>CANCEL</value>
+  </data>
+  <data name="Main_CancelDots" xml:space="preserve">
+    <value>CANCEL...</value>
+  </data>
+
+  <!-- ===== MainWindow: tooltip'ы галереи ===== -->
+  <data name="Main_TooltipDelete" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="Main_TooltipCopy" xml:space="preserve">
+    <value>Copy</value>
+  </data>
+  <data name="Msg_Copied" xml:space="preserve">
+    <value>Copied!</value>
+  </data>
+  <data name="Msg_CopiedMark" xml:space="preserve">
+    <value>✓ Copied!</value>
+  </data>
+  <data name="Msg_SkinPickerTitle" xml:space="preserve">
+    <value>Choose your skin</value>
+  </data>
+
+  <!-- ===== MainWindow: тип аккаунта ===== -->
+  <data name="Account_Microsoft" xml:space="preserve">
+    <value>Microsoft licensed account</value>
+  </data>
+  <data name="Account_Ely" xml:space="preserve">
+    <value>Ely.by account</value>
+  </data>
+  <data name="Account_Offline" xml:space="preserve">
+    <value>Offline mode</value>
+  </data>
+
+  <!-- ===== MainWindow: диалоги MessageBox ===== -->
+  <data name="Msg_OptimizeDone" xml:space="preserve">
+    <value>Optimization complete!
+
+• Memory allocated: {0} MB (of {1} MB)
+• Fast launch enabled
+• Mod display enabled
+
+Settings saved.</value>
+  </data>
+  <data name="Msg_OptimizeTitle" xml:space="preserve">
+    <value>Optimize settings</value>
+  </data>
+  <data name="Msg_OptimizeError" xml:space="preserve">
+    <value>Optimization error: {0}</value>
+  </data>
+  <data name="Msg_AutoFixTitle" xml:space="preserve">
+    <value>Auto-fix</value>
+  </data>
+  <data name="Msg_DuplicateTitle" xml:space="preserve">
+    <value>Duplicate removal</value>
+  </data>
+  <data name="Msg_CoreModProtected" xml:space="preserve">
+    <value>Mod {0} is a launcher core module and cannot be renamed or disabled automatically.
+
+Remove one of the mods manually.</value>
+  </data>
+  <data name="Msg_CoreModTitle" xml:space="preserve">
+    <value>Core protection</value>
+  </data>
+  <data name="Msg_CopyError" xml:space="preserve">
+    <value>Copy error: {0}</value>
+  </data>
+  <data name="Msg_DeleteError" xml:space="preserve">
+    <value>Delete error: {0}</value>
+  </data>
+  <data name="Msg_DeleteScreenshotConfirm" xml:space="preserve">
+    <value>Are you sure you want to delete this screenshot?
+
+{0}</value>
+  </data>
+  <data name="Msg_DeleteTitle" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="Msg_ErrorTitle" xml:space="preserve">
+    <value>Error</value>
+  </data>
+  <data name="Msg_MsLoginError" xml:space="preserve">
+    <value>Microsoft sign-in error: {0}</value>
+  </data>
+  <data name="Msg_ModFolderNotFound" xml:space="preserve">
+    <value>Mods folder not found.</value>
+  </data>
+  <data name="Msg_NoDisabledMods" xml:space="preserve">
+    <value>No disabled mods to restore.</value>
+  </data>
+  <data name="Msg_RestoreTitle" xml:space="preserve">
+    <value>Restore</value>
+  </data>
+  <data name="Msg_EnterNickname" xml:space="preserve">
+    <value>Enter a nickname!</value>
+  </data>
+  <data name="Msg_SelectVersion" xml:space="preserve">
+    <value>Select a version!</value>
+  </data>
+  <data name="Msg_Error" xml:space="preserve">
+    <value>Error: {0}</value>
+  </data>
+  <data name="Msg_OptiFineInstallFailed" xml:space="preserve">
+    <value>Failed to install OptiFine for this version.
+Maybe OptiFine hasn't been released for it yet, or there is no internet.</value>
+  </data>
+  <data name="Msg_EulaDeclineConfirm" xml:space="preserve">
+    <value>You can't play without accepting the Minecraft license agreement.
+
+Close the launcher?
+
+You can accept it on the next launch.</value>
+  </data>
+  <data name="Msg_EulaDeclineTitle" xml:space="preserve">
+    <value>EULA not accepted</value>
+  </data>
+  <data name="Msg_OptiFineNotInstallable" xml:space="preserve">
+    <value>This is an OptiFine item, not an installed version.
+
+Select a regular version in the list — its files will be checked.</value>
+  </data>
+  <data name="Msg_VerifyTitle" xml:space="preserve">
+    <value>File check</value>
+  </data>
+  <data name="Msg_CheckFailed" xml:space="preserve">
+    <value>Failed to check version files:
+{0}
+
+Details: {1}</value>
+  </data>
+  <data name="Msg_OptiFineSilentFailed" xml:space="preserve">
+    <value>Silent OptiFine install didn't work.
+The installer will open now — just press "Install" and it will find the folder itself.
+
+After installing, press PLAY again.</value>
+  </data>
+  <data name="Msg_MsNotAuthorized" xml:space="preserve">
+    <value>Microsoft account is not signed in.
+
+Sign in again: the SIGN IN button → Microsoft.</value>
+  </data>
+  <data name="Msg_LoginRequiredTitle" xml:space="preserve">
+    <value>Sign-in required</value>
+  </data>
+  <data name="Msg_SkinSystemCritical" xml:space="preserve">
+    <value>Critical error: failed to load the skin system. Check your internet or antivirus.</value>
+  </data>
+  <data name="Msg_KvantErrorTitle" xml:space="preserve">
+    <value>KVANT error</value>
+  </data>
+  <data name="Msg_JavaNotFound" xml:space="preserve">
+    <value>Could not find Java {0} and automatic download also failed.
+
+Install Java {0} manually (e.g. from adoptium.net) and retry.</value>
+  </data>
+  <data name="Msg_JavaNotFoundTitle" xml:space="preserve">
+    <value>Java not found</value>
+  </data>
+  <data name="Msg_JavaPathInvalid" xml:space="preserve">
+    <value>Failed to run Java at path:
+{0}
+
+Minecraft {1} requires Java {2}.
+Install Java {2} manually and check the path in settings.
+
+Continue launching at your own risk?</value>
+  </data>
+  <data name="Msg_JavaPathInvalidTitle" xml:space="preserve">
+    <value>Java won't start</value>
+  </data>
+  <data name="Msg_JavaVersionMismatch" xml:space="preserve">
+    <value>Minecraft {0} requires Java {1}.
+You have Java {2}.
+
+Auto-download failed. Install Java {1} manually.
+Continue launching at your own risk?</value>
+  </data>
+  <data name="Msg_JavaVersionMismatchTitle" xml:space="preserve">
+    <value>Wrong Java version</value>
+  </data>
+  <data name="Msg_ManualInstallRequired" xml:space="preserve">
+    <value>The game needs your help to launch:
+
+{0}</value>
+  </data>
+  <data name="Msg_ModInstallTitle" xml:space="preserve">
+    <value>Mod installation required</value>
+  </data>
+  <data name="Msg_CrashExitCodeTitle" xml:space="preserve">
+    <value>Critical crash</value>
+  </data>
+  <data name="Msg_CrashExitCode" xml:space="preserve">
+    <value>The game closed with code {0}.
+The logs contain no known errors.
+
+LAST CONSOLE LINES:
+{1}</value>
+  </data>
+  <data name="Msg_AttemptsExhaustedTitle" xml:space="preserve">
+    <value>Out of attempts</value>
+  </data>
+  <data name="Msg_AttemptsExhausted" xml:space="preserve">
+    <value>That's all I've got...
+The game didn't start even after 5 fix attempts.
+
+FINAL REPORT:
+{0}</value>
+  </data>
+  <data name="Msg_UnknownError" xml:space="preserve">
+    <value>Unknown error (check your newest mods).</value>
+  </data>
+  <data name="Msg_UpdateAvailable" xml:space="preserve">
+    <value>New version available: {0}
+
+What's new:
+{1}
+
+Update now?</value>
+  </data>
+  <data name="Msg_UpdateTitle" xml:space="preserve">
+    <value>KVANT Launcher update</value>
+  </data>
+  <data name="Msg_UpdateShaFailed" xml:space="preserve">
+    <value>The update installer failed the SHA-256 check and was deleted.
+
+Details: logs/launcher_errors.log</value>
+  </data>
+  <data name="Msg_UpdateCheckTitle" xml:space="preserve">
+    <value>Update check</value>
+  </data>
+  <data name="Msg_UpdateNoSha" xml:space="preserve">
+    <value>No checksum is published in the update manifest.
+Install without SHA-256 verification?</value>
+  </data>
+  <data name="Msg_AuthlibShaFailed" xml:space="preserve">
+    <value>Failed to download authlib-injector: files failed the SHA-256 check.
+Details: logs/launcher_errors.log</value>
+  </data>
+  <data name="Msg_SecurityTitle" xml:space="preserve">
+    <value>Security check</value>
+  </data>
+  <data name="Msg_AuthlibLoadError" xml:space="preserve">
+    <value>Failed to download authlib-injector: {0}</value>
+  </data>
+
+  <!-- ===== MainWindow: кнопки диалогов и системные ===== -->
+  <data name="Btn_Copy" xml:space="preserve">
+    <value>Copy</value>
+  </data>
+  <data name="Btn_OpenLog" xml:space="preserve">
+    <value>Open log</value>
+  </data>
+  <data name="Btn_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="Tray_Minimized" xml:space="preserve">
+    <value>KVANT Launcher — minimized to tray</value>
+  </data>
+  <data name="Tray_Open" xml:space="preserve">
+    <value>Open KVANT Launcher</value>
+  </data>
+  <data name="Tray_Exit" xml:space="preserve">
+    <value>Exit</value>
+  </data>
+
+  <!-- ===== MainWindow: сообщения анализа лога (итог авто-исправления) ===== -->
+  <data name="Issue_ModDisabled" xml:space="preserve">
+    <value>Mod "{0}" caused too many errors and conflicts, so I disabled it ({1}.disabled) so the game could launch.</value>
+  </data>
+  <data name="Issue_ModConflict" xml:space="preserve">
+    <value>Mods "{0}" and "{1}" cannot work together. Try removing one of them manually.</value>
+  </data>
+  <data name="Issue_DuplicateRemoved" xml:space="preserve">
+    <value>Found an extra copy of mod "{0}". I disabled it ({1}.disabled).</value>
+  </data>
+  <data name="Issue_BrokenMod" xml:space="preserve">
+    <value>Mod "{0}" failed to start due to an internal error and was disabled.</value>
+  </data>
+  <data name="Issue_FabricApiMissing" xml:space="preserve">
+    <value>An important component is missing for mods: Fabric API. Download it and put it in the mods folder.</value>
+  </data>
+  <data name="Issue_ModDependency" xml:space="preserve">
+    <value>To launch the game you need to manually download and install mod "{0}" (version {1} or newer).</value>
+  </data>
+  <data name="Issue_JavaTooOld" xml:space="preserve">
+    <value>Too old Java version is installed. Please update to Java 21.</value>
+  </data>
+  <data name="Issue_NoRam" xml:space="preserve">
+    <value>The game is out of memory! Try allocating more in the launcher settings.</value>
+  </data>
+  <data name="Issue_LogReadError" xml:space="preserve">
+    <value>Critical error while reading the log: {0}</value>
+  </data>
+
+  <!-- ===== MainWindow: исключения установщиков ===== -->
+  <data name="Exc_FabricNotFound" xml:space="preserve">
+    <value>Could not find Fabric for this game version.</value>
+  </data>
+  <data name="Exc_FabricInstall" xml:space="preserve">
+    <value>Fabric install error: {0}</value>
+  </data>
+  <data name="Exc_QuiltUnsupported" xml:space="preserve">
+    <value>Quilt doesn't support version {0}.</value>
+  </data>
+  <data name="Exc_QuiltMetaNoLoader" xml:space="preserve">
+    <value>Quilt Meta returned no loader version.</value>
+  </data>
+  <data name="Exc_QuiltInstall" xml:space="preserve">
+    <value>Quilt install error: {0}</value>
+  </data>
+  <data name="Exc_NeoforgeNotReleased" xml:space="preserve">
+    <value>NeoForge hasn't been released for Minecraft {0} yet.</value>
+  </data>
+  <data name="Exc_NeoforgeSha" xml:space="preserve">
+    <value>NeoForge installer failed the SHA-256 check.
+Details in logs/launcher_errors.log</value>
+  </data>
+  <data name="Exc_NeoforgeExitCode" xml:space="preserve">
+    <value>NeoForge installer exited with code {0}.</value>
+  </data>
+  <data name="Exc_NeoforgeInstall" xml:space="preserve">
+    <value>NeoForge install error: {0}</value>
+  </data>
+  <data name="Exc_OptiFineNotFound" xml:space="preserve">
+    <value>Could not find OptiFine for Minecraft {0}.</value>
+  </data>
+  <data name="Exc_OptiFineEmpty" xml:space="preserve">
+    <value>Downloaded an empty OptiFine file.</value>
+  </data>
+  <data name="Exc_AdoptiumApi" xml:space="preserve">
+    <value>The Adoptium API returned no URL or SHA-256 for the Java package.</value>
+  </data>
+  <data name="Exc_ForgeInstall" xml:space="preserve">
+    <value>Forge install error: {0}</value>
+  </data>
+
+  <!-- ===== App: глобальные ошибки ===== -->
+  <data name="App_ErrorUi" xml:space="preserve">
+    <value>Interface error</value>
+  </data>
+  <data name="App_ErrorCritical" xml:space="preserve">
+    <value>Critical error</value>
+  </data>
+  <data name="App_ErrorBackground" xml:space="preserve">
+    <value>Background task error</value>
+  </data>
+  <data name="App_ErrorUnknown" xml:space="preserve">
+    <value>unknown exception</value>
+  </data>
+  <data name="App_ErrorReport" xml:space="preserve">
+    <value>{0}: {1}
+
+Details have been written to the log:
+{2}</value>
+  </data>
+  <data name="App_ErrorTitle" xml:space="preserve">
+    <value>KVANT Launcher — error</value>
+  </data>
+</root>

@@ -10,6 +10,9 @@
     <ApplicationIcon>logo.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <!-- C2: версия для метаданных СБОРКИ. Источник правды — CurrentVersion
+         в MainWindow.xaml.cs: релизный CI передаёт сюда -p:Version оттуда же,
+         это значение действует только для локальных/отладочных сборок. -->
     <Version>1.2.0-alpha</Version>
     
     <!-- Оптимизация размера (с обходом ограничений WinForms) -->
@@ -33,6 +36,11 @@
     <EmbeddedResource Remove="versions\**" />
     <None Remove="versions\**" />
     <Page Remove="versions\**" />
+    <!-- Тестовый проект лежит в tests/ — его .cs не должны попадать в лаунчер -->
+    <Compile Remove="tests\**" />
+    <EmbeddedResource Remove="tests\**" />
+    <None Remove="tests\**" />
+    <Page Remove="tests\**" />
   </ItemGroup>
 
   <ItemGroup>
@@ -41,7 +49,8 @@
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageReference Include="Microsoft.Identity.Client" Version="4.61.3" />
     <PackageReference Include="CmlLib.Core.Auth.Microsoft" Version="3.3.1" />
-    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="8.0.0" />
+    <!-- 8.0.32: патч CVE-2026-70159 (GHSA-334f-vvp4-7g6p, High) в SignalR.Common -->
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="8.0.32" />
     <PackageReference Include="Open.NAT" Version="2.1.0" />
   </ItemGroup>
 

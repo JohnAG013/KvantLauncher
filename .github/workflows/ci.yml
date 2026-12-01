@@ -1,0 +1,71 @@
+# D2: CI на каждый PR/push — сборка, тесты, анализатор уязвимостей.
+# Релизные сборки остаются в release.yml (по тегу).
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-test:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore
+        shell: pwsh
+        run: |
+          dotnet restore KVANTLauncher.csproj
+          if ($LASTEXITCODE -ne 0) { throw "restore failed: $LASTEXITCODE" }
+          dotnet restore tests/KVANTLauncher.Tests/KVANTLauncher.Tests.csproj
+          if ($LASTEXITCODE -ne 0) { throw "restore (tests) failed: $LASTEXITCODE" }
+
+      - name: Build (Release)
+        shell: pwsh
+        run: |
+          dotnet build KVANTLauncher.csproj -c Release --no-restore
+          if ($LASTEXITCODE -ne 0) { throw "build failed: $LASTEXITCODE" }
+
+      - name: Test (xUnit)
+        shell: pwsh
+        run: |
+          dotnet test tests/KVANTLauncher.Tests/KVANTLauncher.Tests.csproj -c Release --no-restore --nologo
+          if ($LASTEXITCODE -ne 0) { throw "tests failed: $LASTEXITCODE" }
+
+      # Анализатор уязвимостей: dotnet list package всегда возвращает код 0,
+      # поэтому читаем JSON и падаем сами, если есть хотя бы одна находка.
+      - name: Vulnerable packages check
+        shell: pwsh
+        run: |
+          $projects = @('KVANTLauncher.csproj', 'tests/KVANTLauncher.Tests/KVANTLauncher.Tests.csproj')
+          $found = $false
+          foreach ($p in $projects) {
+            $json = dotnet list $p package --vulnerable --include-transitive --format json | Out-String
+            if ($LASTEXITCODE -ne 0) { throw "dotnet list failed for $p" }
+            $data = $json | ConvertFrom-Json
+            foreach ($proj in $data.projects) {
+              foreach ($fw in @($proj.frameworks)) {
+                foreach ($kind in @('topLevelPackages', 'transitivePackages')) {
+                  $pkgs = if ($fw) { $fw.$kind } else { $null }
+                  foreach ($pkg in @($pkgs)) {
+                    if ($pkg -and $pkg.vulnerabilities) {
+                      $found = $true
+                      $sev = ($pkg.vulnerabilities | ForEach-Object { $_.severity }) -join ','
+                      $url = ($pkg.vulnerabilities | ForEach-Object { $_.advisoryurl }) -join ' '
+                      Write-Host "::error file=$p::Vulnerable package $($pkg.id) $($pkg.resolvedVersion) [$sev] $url"
+                    }
+                  }
+                }
+              }
+            }
+          }
+          if ($found) { throw 'Найдены уязвимые пакеты — обновите версии (см. лог выше).' }
+          Write-Host 'Уязвимых пакетов нет.'

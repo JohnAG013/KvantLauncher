@@ -12,6 +12,13 @@ namespace KVANTLauncher
     {
         public MSession? Session { get; private set; }
 
+        /// <summary>
+        /// clientToken этой сессии Ely.by (см. A1/N3): пробрасывается в лаунчер
+        /// и сохраняется в конфиге, чтобы валидация токена при старте была
+        /// совместимой с сервером. Раньше токен генерировался, но терялся.
+        /// </summary>
+        public string? ClientToken { get; private set; }
+
         public ElyLoginWindow()
         {
             InitializeComponent();
@@ -22,8 +29,28 @@ namespace KVANTLauncher
                     this.Left = Owner.Left + (Owner.Width - this.Width) / 2;
                     this.Top = Owner.Top + (Owner.Height - this.Height) / 2;
                 }
+                else
+                {
+                    // C6: без Owner окно с WindowStartupLocation=Manual уезжало в угол экрана
+                    this.Left = (SystemParameters.PrimaryScreenWidth - this.Width) / 2;
+                    this.Top = (SystemParameters.PrimaryScreenHeight - this.Height) / 2;
+                }
             };
             this.ContentRendered += ElyLoginWindow_ContentRendered;
+
+            // C6: Esc — отмена (пока идёт вход, игнорируем: лоадер блокирует кнопки);
+            // Enter в полях — отправка формы (ожидаемое поведение окна входа).
+            this.PreviewKeyDown += (s, e) =>
+            {
+                if (e.Key == System.Windows.Input.Key.Escape)
+                {
+                    if (LoadingGrid.Visibility == Visibility.Visible) return;
+                    BtnCancel_Click(s, e);
+                    e.Handled = true;
+                }
+            };
+            TxtEmail.KeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Enter) BtnLogin_Click(s, e); };
+            TxtPassword.KeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Enter) BtnLogin_Click(s, e); };
         }
 
         private void ElyLoginWindow_ContentRendered(object? sender, EventArgs e)
@@ -66,7 +93,7 @@ namespace KVANTLauncher
 
             if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
             {
-                System.Windows.MessageBox.Show("Заполните все поля!");
+                System.Windows.MessageBox.Show(Services.Localization.Get("ElyLogin_FillAllFields"));
                 return;
             }
 
@@ -75,17 +102,18 @@ namespace KVANTLauncher
 
             try
             {
-                using var client = new HttpClient();
+                string generatedClientToken = Guid.NewGuid().ToString();
                 var authPayload = new
                 {
                     agent = new { name = "Minecraft", version = 1 },
                     username = email,
                     password = password,
-                    clientToken = Guid.NewGuid().ToString()
+                    clientToken = generatedClientToken
                 };
 
                 var content = new StringContent(JsonConvert.SerializeObject(authPayload), Encoding.UTF8, "application/json");
-                var response = await client.PostAsync("https://authserver.ely.by/auth/authenticate", content);
+                // Один общий HttpClient на приложение (Services.Http) вместо нового на каждый вход
+                using var response = await Services.Http.PostAsync("https://authserver.ely.by/auth/authenticate", content);
                 var responseString = await response.Content.ReadAsStringAsync();
 
                 if (response.IsSuccessStatusCode)
@@ -102,24 +130,39 @@ namespace KVANTLauncher
                             token,
                             uuid
                         );
+                        // Сервер может вернуть свой clientToken — берём его, иначе отправленный
+                        ClientToken = authData["clientToken"]?.ToString() ?? generatedClientToken;
                         this.DialogResult = true;
                         this.Close();
                     }
                     else
                     {
-                        System.Windows.MessageBox.Show("Ошибка: Неверный формат ответа Ely.by");
+                        System.Windows.MessageBox.Show(Services.Localization.Get("ElyLogin_BadResponse"));
                     }
                 }
                 else
                 {
-                    var errorData = Newtonsoft.Json.Linq.JObject.Parse(responseString);
-                    string errorMsg = errorData["errorMessage"]?.ToString() ?? "Неверный логин или пароль";
-                    System.Windows.MessageBox.Show($"Ошибка: {errorMsg}");
+                    // C6: ответ не-JSON (HTML заглушки провайдера, страница блокировки) —
+                    // раньше JObject.Parse падал в catch ниже и показывал ложное «Ошибка сети».
+                    string errorMsg;
+                    try
+                    {
+                        var errorData = Newtonsoft.Json.Linq.JObject.Parse(responseString);
+                        errorMsg = errorData["errorMessage"]?.ToString()
+                                   ?? Services.Localization.Get("ElyLogin_WrongPassword");
+                    }
+                    catch (Newtonsoft.Json.JsonReaderException)
+                    {
+                        errorMsg = Services.Localization.Format("ElyLogin_UnexpectedContent", (int)response.StatusCode);
+                    }
+                    System.Windows.MessageBox.Show(
+                        Services.Localization.Format("ElyLogin_ErrorPrefix", errorMsg));
                 }
             }
             catch (Exception ex)
             {
-                System.Windows.MessageBox.Show($"Ошибка сети: {ex.Message}");
+                System.Windows.MessageBox.Show(
+                    Services.Localization.Format("ElyLogin_NetworkError", ex.Message));
             }
             finally
             {
