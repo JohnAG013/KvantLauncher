@@ -43,7 +43,7 @@ jobs:
           Write-Host "version=$version numeric=$numeric tag=$($env:GITHUB_REF_NAME)"
 
       - name: Setup .NET 8
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 8.0.x
 
