@@ -48,7 +48,7 @@
     <PackageReference Include="CmlLib.Core.Installer.Forge" Version="1.0.1" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageReference Include="Microsoft.Identity.Client" Version="4.61.3" />
-    <PackageReference Include="CmlLib.Core.Auth.Microsoft" Version="3.3.1" />
+    <PackageReference Include="CmlLib.Core.Auth.Microsoft" Version="3.5.2" />
     <!-- 8.0.32: патч CVE-2026-70159 (GHSA-334f-vvp4-7g6p, High) в SignalR.Common -->
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="8.0.32" />
     <PackageReference Include="Open.NAT" Version="2.1.0" />
