@@ -1,5 +1,6 @@
 {
   "Version": "1.2.0 Alpha",
-  "Changelog": "Проверка SHA-256 всех загрузок, перенос данных в %LOCALAPPDATA%, исправления обновлений",
-  "DownloadUrl": "https://github.com/JohnAG013/KvantLauncher/releases/download/v1.2.0-Alpha/KVANT_Launcher_Setup.exe"
+  "Changelog": "**Full Changelog**: https://github.com/JohnAG013/KvantLauncher/commits/v1.2.0-Alpha",
+  "DownloadUrl": "https://github.com/JohnAG013/KvantLauncher/releases/download/v1.2.0-Alpha/KVANT_Launcher_Setup.exe",
+  "Sha256": "82279ed968fb51856c8b101b7c6c61e2392e8554a264d30223e4f259c6ff2083"
 }
