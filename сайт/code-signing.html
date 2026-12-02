@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Code signing policy — KVANT Launcher</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+    <meta name="description"
+        content="Политика подписи кода KVANT Launcher: как подписываются релизы и как проверить подпись.">
+    <style>
+        .legal {
+            max-width: 850px;
+            margin: 0 auto;
+            text-align: left;
+        }
+
+        .legal h3 {
+            color: var(--accent);
+            font-size: 1.1rem;
+            margin: 40px 0 12px;
+        }
+
+        .legal p,
+        .legal li {
+            color: var(--text-muted);
+            line-height: 1.7;
+        }
+
+        .legal ul {
+            padding-left: 22px;
+            margin: 10px 0;
+        }
+
+        .legal code {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 5px;
+            padding: 1px 6px;
+            font-size: 0.9em;
+        }
+
+        .legal .updated {
+            color: var(--text-muted);
+            font-size: 0.85rem;
+            opacity: 0.7;
+        }
+
+        .disclaimer {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-left: 3px solid var(--accent);
+            border-radius: 10px;
+            padding: 20px 25px;
+            margin: 30px 0;
+        }
+
+        .disclaimer p {
+            margin: 0;
+            color: var(--text);
+        }
+    </style>
+</head>
+
+<body>
+    <nav class="navbar">
+        <div class="container">
+            <a href="index.html" class="logo">
+                <img src="logo_green.png" alt="KVANT Logo">
+                <span>КВАНТ</span>
+            </a>
+            <ul class="nav-links">
+                <li><a href="features.html">Возможности</a></li>
+                <li><a href="about.html">О проекте</a></li>
+                <li><a href="feedback.html">Поддержка</a></li>
+            </ul>
+        </div>
+    </nav>
+
+    <header class="hero" style="height: 45vh;">
+        <div class="hero-bg">
+            <img src="bg_minecraft_launcher.png" alt="Background">
+            <div class="overlay"></div>
+        </div>
+        <div class="container hero-content">
+            <div class="badge">ПОДПИСЬ КОДА</div>
+            <h1>Code signing policy</h1>
+            <p>Как подписываются релизы и как проверить подпись самостоятельно</p>
+        </div>
+    </header>
+
+    <section class="features" style="padding: 80px 0;">
+        <div class="container legal">
+            <p class="updated">Последнее обновление: 2 декабря 2026 г.</p>
+
+            <div class="disclaimer">
+                <p><strong>Free code signing provided by SignPath.io, certificate by SignPath Foundation.</strong>
+                    Проект — открытый исходный код (MIT), собирается автоматически в GitHub Actions
+                    из репозитория <a href="https://github.com/JohnAG013/KvantLauncher"
+                        target="_blank" rel="noopener">JohnAG013/KvantLauncher</a>.</p>
+            </div>
+
+            <h3>1. Что подписывается</h3>
+            <ul>
+                <li><code>KVANTLauncher.exe</code> — основной исполняемый файл лаунчера;</li>
+                <li><code>KVANT_Launcher_Setup.exe</code> — установщик;</li>
+                <li><code>unins000.exe</code> — деинсталлятор (внутри установщика).</li>
+            </ul>
+            <p>Подпись ставится на этапе сборки в CI <strong>до</strong> публикации релиза:
+                каждый подписанный файл сразу проверяется через <code>signtool verify</code>,
+                и при любой ошибке подписи релиз не публикуется.</p>
+
+            <h3>2. Как проверить подпись</h3>
+            <p>Скачайте установщик со страницы <a
+                    href="https://github.com/JohnAG013/KvantLauncher/releases" target="_blank"
+                    rel="noopener">Releases</a> и проверьте одним из способов:</p>
+            <ul>
+                <li>в Проводнике: свойства файла → вкладка «Цифровые подписи» → подписчик
+                    <strong>SignPath Foundation</strong>;</li>
+                <li>в командной строке: <code>signtool verify /pa KVANT_Launcher_Setup.exe</code>;</li>
+                <li>хеш файла сверяется с опубликованным в <code>SHA256SUMS.txt</code> и
+                    в манифесте самообновления <code>update_info.json</code>.</li>
+            </ul>
+
+            <h3>3. Почему подпись важна</h3>
+            <p>Подписанные файлы показывают проверенного издателя вместо «Неизвестный издатель»
+                и позволяют Windows накапливать репутацию издателя между версиями.
+                Если вы видите предупреждение SmartScreen на новой версии — это нормально для
+                свежего репутационного счёта: проверьте подпись по инструкции выше и хеш.</p>
+
+            <h3>4. Открытый код</h3>
+            <p>Исходный код лаунчера открыт под лицензией
+                <a href="https://github.com/JohnAG013/KvantLauncher/blob/main/LICENSE"
+                    target="_blank" rel="noopener">MIT</a>. Любой может собрать бинарник из исходников —
+                но только сборка, опубликованная в официальном репозитории и подписанная в CI,
+                имеет подпись SignPath Foundation. Приватные ключи подписи хранятся в HSM
+                SignPath и недоступны участникам проекта.</p>
+
+            <h3>5. Политика подписи (роли)</h3>
+            <ul>
+                <li><strong>Авторы</strong> — коммитеры репозитория, могут изменять код
+                    (<a href="https://github.com/JohnAG013/KvantLauncher/graphs/contributors"
+                        target="_blank" rel="noopener">участники проекта</a>);</li>
+                <li><strong>Ревьюеры</strong> — каждый pull request проверяется участником проекта;</li>
+                <li><strong>Approvers</strong> — владелец репозитория
+                    (<a href="https://github.com/JohnAG013" target="_blank"
+                        rel="noopener">JohnAG013</a>) одобряет каждую заявку на подпись релиза.</li>
+            </ul>
+            <p>Каждый релиз подписывается только после ручного одобрения владельцем проекта;
+                автоматически подписываются только файлы, собранные GitHub Actions из исходников
+                основной ветки.</p>
+
+            <h3>6. Конфиденциальность</h3>
+            <p>Подпись кода не передаёт никаких пользовательских данных. См.
+                <a href="privacy.html">политику конфиденциальности и EULA</a>: лаунчер хранит данные
+                только локально в <code>%LOCALAPPDATA%\KVANTLauncher</code>.</p>
+        </div>
+    </section>
+
+    <footer class="footer">
+        <div class="container">
+            <div class="footer-bottom">
+                <p>&copy; 2026 Компания «Квант» | Инновации в каждом коде</p>
+                <div class="socials">
+                    <a href="privacy.html">Конфиденциальность и EULA</a>
+                    <a href="mailto:kvant.ai.official@gmail.com">Email</a>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <script src="script.js"></script>
+</body>
+
+</html>

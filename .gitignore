@@ -44,5 +44,9 @@ Desktop.ini
 # User config (contains tokens and personal settings)
 launcher_config.json
 
+# D1: сертификаты код-подписи никогда не попадают в git
+*.pfx
+*.cer
+
 # Dev logs
 dev_log.txt

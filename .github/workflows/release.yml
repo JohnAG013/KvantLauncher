@@ -11,10 +11,29 @@ permissions:
 jobs:
   release:
     runs-on: windows-latest
+    # D1: код-подпись. Если секреты не заданы — релиз собирается БЕЗ подписи
+    # (шаги подписи пропускаются через if). Заданы — подпись обязательна:
+    # упавший signtool валит релиз, а не выпускает неподписанный файл.
+    env:
+      WINDOWS_CERT_BASE64: ${{ secrets.WINDOWS_CERT_BASE64 }}
+      WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      # Раскладываем pfx из секрета один раз — дальше три шага подписи
+      # используют один и тот же файл ($env:SIGN_PFX).
+      - name: Prepare signing certificate (D1)
+        if: env.WINDOWS_CERT_BASE64 != ''
+        shell: pwsh
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'kvant_sign.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERT_BASE64))
+          "SIGN_PFX=$pfx" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          Write-Host "certificate unpacked (thumbprint check below)"
+          $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($pfx, $env:WINDOWS_CERT_PASSWORD)
+          Write-Host "subject: $($cert.Subject) notAfter: $($cert.NotAfter.ToString('yyyy-MM-dd'))"
 
       # C2: версия читается РОВНО ОДИН раз из единственного источника правды
       # (CurrentVersion в MainWindow.xaml.cs) и идёт во все шаги: publish,
@@ -55,11 +74,24 @@ jobs:
         run: dotnet publish -c Release -r win-x64 -p:Version=$env:VERSION_NUMERIC -p:InformationalVersion="$env:VERSION"
         shell: pwsh
 
+      # Подпись exe ДО упаковки в установщик: иначе внутри установщика
+      # лежал бы неподписанный файл. tools/sign.ps1 после подписи
+      # обязательно делает signtool verify — невалидная подпись валит шаг.
+      - name: Sign app executable (D1)
+        if: env.SIGN_PFX != ''
+        shell: pwsh
+        run: |
+          & tools/sign.ps1 -CertFile $env:SIGN_PFX -CertPassword $env:WINDOWS_CERT_PASSWORD `
+            -Files 'bin\Release\net8.0-windows\win-x64\publish\KVANTLauncher.exe'
+          if ($LASTEXITCODE -ne 0) { throw "sign.ps1 failed ($LASTEXITCODE)" }
+
       - name: Install Inno Setup
         run: choco install innosetup -y --no-progress
         shell: pwsh
 
       # ISCC собирает Installer\KVANT_Launcher_Setup.exe (OutputDir=Installer в setup.iss)
+      # При заданном сертификате дополнительно подписывается деинсталлятор
+      # (SignedUninstaller в setup.iss включается через /DSignToolName).
       - name: Build installer (setup.iss)
         shell: pwsh
         run: |
@@ -68,8 +100,31 @@ jobs:
             "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
           ) | Where-Object { Test-Path $_ } | Select-Object -First 1
           if (-not $iscc) { throw 'ISCC.exe not found' }
-          & $iscc "/DAppVersion=$env:VERSION_INSTALLER" setup.iss
+
+          $isccArgs = @("/DAppVersion=$env:VERSION_INSTALLER")
+          if ($env:SIGN_PFX) {
+            # signtool на windows-latest не в PATH — ищем как tools/sign.ps1
+            $signtool = Get-ChildItem @(
+              "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe",
+              "$env:ProgramFiles\Windows Kits\10\bin\*\x64\signtool.exe"
+            ) -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+            if (-not $signtool) { throw 'signtool.exe not found for uninstaller signing' }
+            # $f — плейсхолдер Inno для подписываемого файла (unins000.exe)
+            $signCmd = "`"$signtool`" sign /f `"$env:SIGN_PFX`" /p `"$env:WINDOWS_CERT_PASSWORD`" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 `$f"
+            $isccArgs += @("/SMySign=$signCmd", '/DSignToolName=MySign')
+          }
+
+          & $iscc @isccArgs setup.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed with code $LASTEXITCODE" }
+
+      # Подпись установщика после его сборки — последний подписываемый файл.
+      - name: Sign installer (D1)
+        if: env.SIGN_PFX != ''
+        shell: pwsh
+        run: |
+          & tools/sign.ps1 -CertFile $env:SIGN_PFX -CertPassword $env:WINDOWS_CERT_PASSWORD `
+            -Files 'Installer\KVANT_Launcher_Setup.exe'
+          if ($LASTEXITCODE -ne 0) { throw "sign.ps1 failed ($LASTEXITCODE)" }
 
       - name: Generate SHA256SUMS.txt
         shell: pwsh

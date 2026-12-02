@@ -20,6 +20,14 @@ OutputDir=Installer
 OutputBaseFilename=KVANT_Launcher_Setup
 ; lowest = установка без требований администратора
 PrivilegesRequired=lowest
+; D1: подпись деинсталлятора (unins000.exe) на этапе компиляции.
+; Включается ТОЛЬКО когда сборщик передал /SMySign=... и /DSignToolName=MySign
+; (CI с секретом WINDOWS_CERT_BASE64); локальная сборка без этих параметров
+; работает как раньше и сертификат не требует.
+#ifdef SignToolName
+SignTool={#SignToolName}
+SignedUninstaller=yes
+#endif
 
 [Languages]
 Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
