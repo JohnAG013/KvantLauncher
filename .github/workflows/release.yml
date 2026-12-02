@@ -216,7 +216,7 @@ jobs:
           Write-Output "update_info.json published: $version sha256=$hash"
 
       - name: Upload artifacts (для отладки)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: KVANT_Launcher_Setup
           path: |
